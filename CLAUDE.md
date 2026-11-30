@@ -1,6 +1,6 @@
 # Arbeitsanweisungen für Claude
 
-Kurs „Linux to Hero“: interaktive Vorbereitung auf LPIC-1, LPIC-2 und LPIC-3 Security, auf Deutsch. Astro mit MDX, statisch auf GitHub Pages (`.github/workflows/deploy.yml`). Inhalt und Regeln für Beiträge stehen in `CONTRIBUTING.md`, die Tests in `tests/README.md`. Diese Datei ergänzt beides um den Arbeitsablauf und die Fallen, die beim Bauen aufgefallen sind.
+Kurs „0 to Hero – Linux“: interaktive Vorbereitung auf LPIC-1, LPIC-2 und LPIC-3 Security, auf Deutsch. Astro mit MDX, statisch auf GitHub Pages (`.github/workflows/deploy.yml`). Inhalt und Regeln für Beiträge stehen in `CONTRIBUTING.md`, die Tests in `tests/README.md`. Diese Datei ergänzt beides um den Arbeitsablauf und die Fallen, die beim Bauen aufgefallen sind.
 
 ## Mit dem Maintainer
 
