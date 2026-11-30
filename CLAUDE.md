@@ -5,8 +5,8 @@ Kurs „0 to Hero – Linux“: interaktive Vorbereitung auf LPIC-1, LPIC-2 und 
 ## Mit dem Maintainer
 
 - Antworten auf Deutsch, sachlich, ohne Füllwörter. Fakten zu Lernzielen, Programmen und Verhalten nachprüfen oder als nicht geprüft kennzeichnen.
-- Commits als `Winter-Mute <198657640+r-winter-mute-dev@users.noreply.github.com>`. In einem frischen Klon zuerst `git config user.name "Winter-Mute"` und `git config user.email "198657640+r-winter-mute-dev@users.noreply.github.com"`. Am Ende jeder Commit-Nachricht die Attributionszeilen, die die Sitzung vorgibt.
-- Commit-Nachrichten auf Deutsch: eine Betreffzeile, dann Stichpunkte. Direkt auf `main`, danach den Deploy prüfen (`gh run list -R r-winter-mute-dev/ZEROTOHERO-LINUX -L 3`).
+- Commits als `ZEN-ZER0-NULL <198657640+ZEN-ZER0-NULL@users.noreply.github.com>`. In einem frischen Klon zuerst `git config user.name "ZEN-ZER0-NULL"` und `git config user.email "198657640+ZEN-ZER0-NULL@users.noreply.github.com"`. Am Ende jeder Commit-Nachricht die Attributionszeilen, die die Sitzung vorgibt.
+- Commit-Nachrichten auf Deutsch: eine Betreffzeile, dann Stichpunkte. Direkt auf `main`, danach den Deploy prüfen (`gh run list -R ZEN-ZER0-NULL/zerotohero-linux -L 3`).
 - Keine echten Prüfungsfragen, nichts von LPI abschreiben (siehe CONTRIBUTING).
 
 ## Stand

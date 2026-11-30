@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://r-winter-mute-dev.github.io/ZEROTOHERO-LINUX/"><img src="https://img.shields.io/badge/Zum_Kurs-starten-cba6f7?style=for-the-badge&labelColor=1a1a1a" alt="Zum Kurs"></a>
+  <a href="https://zen-zer0-null.github.io/zerotohero-linux/"><img src="https://img.shields.io/badge/Zum_Kurs-starten-cba6f7?style=for-the-badge&labelColor=1a1a1a" alt="Zum Kurs"></a>
 </p>
 
 <p align="center">
@@ -98,7 +98,7 @@ Fachliche Inhalte sind gegen die Handbuchseiten der Programme und die offizielle
 
 ## Was du brauchst
 
-Linux musst du nicht kennen. Was du mitbringen solltest, was die Prüfungen verlangen und welche Regeln gelten, steht im **[Missionsbriefing](https://r-winter-mute-dev.github.io/ZEROTOHERO-LINUX/briefing/)** vor dem Start. In Kürze:
+Linux musst du nicht kennen. Was du mitbringen solltest, was die Prüfungen verlangen und welche Regeln gelten, steht im **[Missionsbriefing](https://zen-zer0-null.github.io/zerotohero-linux/briefing/)** vor dem Start. In Kürze:
 
 - Grundlagen am Computer: Ordner, Downloads, Programme installieren.
 - Kurze englische Texte lesen. Die Prüfung 303 (LPIC-3 Security) gibt es nur auf Englisch und Japanisch.
@@ -126,7 +126,7 @@ Am meisten hilft gerade:
 > [!NOTE]
 > Dieser Kurs entsteht mit Unterstützung von **Claude**, einer KI von Anthropic.
 
-Idee, Ziele und Entscheidungen kommen von **Winter-Mute** ([@r-winter-mute-dev](https://github.com/r-winter-mute-dev)), der das Projekt betreut. Texte, Übungen und Simulator schreibt die KI, er prüft sie und gibt sie frei. In der Git-Historie steht er als Autor, Claude als Co-Autor. Auch so können Fehler drinstecken. Wenn dir etwas falsch vorkommt, [öffne ein Issue](https://github.com/r-winter-mute-dev/ZEROTOHERO-LINUX/issues). Hinweise mit Quelle (Handbuchseite, Lernziel des LPI) helfen am meisten.
+Idee, Ziele und Entscheidungen kommen von **ZEN-ZER0-NULL** ([@ZEN-ZER0-NULL](https://github.com/ZEN-ZER0-NULL)), der das Projekt betreut. Texte, Übungen und Simulator schreibt die KI, er prüft sie und gibt sie frei. In der Git-Historie steht er als Autor, Claude als Co-Autor. Auch so können Fehler drinstecken. Wenn dir etwas falsch vorkommt, [öffne ein Issue](https://github.com/ZEN-ZER0-NULL/zerotohero-linux/issues). Hinweise mit Quelle (Handbuchseite, Lernziel des LPI) helfen am meisten.
 
 **0 to Hero – Linux** ist ein unabhängiges Projekt und gehört nicht zum Linux Professional Institute. LPIC ist eine Marke des LPI.
 
@@ -148,7 +148,7 @@ Die Seite läuft dann unter http://localhost:4321.
 <details>
 <summary><strong>Technik</strong></summary>
 
-Statische Seite mit [Astro](https://astro.build) und MDX, ohne Server und ohne externe Dienste. Aufgebaut auf der Lern-Engine von [ZEROTOHERO](https://github.com/r-winter-mute-dev/ZEROTOHERO).
+Statische Seite mit [Astro](https://astro.build) und MDX, ohne Server und ohne externe Dienste. Aufgebaut auf der Lern-Engine von [ZEROTOHERO](https://github.com/ZEN-ZER0-NULL/ZEROTOHERO).
 
 | Pfad | Inhalt |
 | --- | --- |
