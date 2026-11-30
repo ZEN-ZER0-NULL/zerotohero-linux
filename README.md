@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Linux to Hero – Dein Weg zu LPIC-1, LPIC-2 und LPIC-3 Security" width="100%">
+  <img src="docs/banner.svg" alt="0 to Hero – Linux: Dein Weg zu LPIC-1, LPIC-2 und LPIC-3 Security" width="100%">
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 
 ---
 
-**Linux to Hero** bereitet auf die drei Linux-Zertifikate des Linux Professional Institute (LPI) vor: **LPIC-1**, **LPIC-2** und **LPIC-3 Security**. Du übst in einem simulierten Terminal direkt im Browser und auf deinem eigenen Linux, jede Mission endet mit einer Prüfung, und alles Gelernte kommt in wachsenden Abständen zurück, bis es sitzt.
+**0 to Hero – Linux** bereitet auf die drei Linux-Zertifikate des Linux Professional Institute (LPI) vor: **LPIC-1**, **LPIC-2** und **LPIC-3 Security**. Du übst in einem simulierten Terminal direkt im Browser und auf deinem eigenen Linux, jede Mission endet mit einer Prüfung, und alles Gelernte kommt in wachsenden Abständen zurück, bis es sitzt.
 
 ## Die drei Kampagnen
 
@@ -128,7 +128,7 @@ Am meisten hilft gerade:
 
 Idee, Ziele und Entscheidungen kommen von **Winter-Mute** ([@r-winter-mute-dev](https://github.com/r-winter-mute-dev)), der das Projekt betreut. Texte, Übungen und Simulator schreibt die KI, er prüft sie und gibt sie frei. In der Git-Historie steht er als Autor, Claude als Co-Autor. Auch so können Fehler drinstecken. Wenn dir etwas falsch vorkommt, [öffne ein Issue](https://github.com/r-winter-mute-dev/ZEROTOHERO-LINUX/issues). Hinweise mit Quelle (Handbuchseite, Lernziel des LPI) helfen am meisten.
 
-**Linux to Hero** ist ein unabhängiges Projekt und gehört nicht zum Linux Professional Institute. LPIC ist eine Marke des LPI.
+**0 to Hero – Linux** ist ein unabhängiges Projekt und gehört nicht zum Linux Professional Institute. LPIC ist eine Marke des LPI.
 
 ## Für Entwickler
 
