@@ -42,7 +42,7 @@ let K: { pfad: (w: Welt, p: string) => string; installieren: (w: Welt, namen: st
 export function freigabeKern(k: typeof K) { K = k; }
 
 const rh = (w: Welt) => w.distro !== 'debian';
-export const SAMBA_VERSION = { debian: '4.17.12-Debian', rh: '4.21.3' };
+export const SAMBA_VERSION = { debian: '4.17.12-Debian', rh: '4.24.5' };
 const SMBV = (w: Welt) => (rh(w) ? SAMBA_VERSION.rh : SAMBA_VERSION.debian);
 const WERKSTATT = '192.168.1.23'; const SRV1 = '192.168.1.10'; const DC1 = '192.168.1.5';
 const smbd = (w: Welt) => (rh(w) ? 'smb' : 'smbd'); const nmbd = (w: Welt) => (rh(w) ? 'nmb' : 'nmbd');
