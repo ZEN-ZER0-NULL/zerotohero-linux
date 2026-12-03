@@ -19,6 +19,7 @@ import { SEITE, url } from '../config';
         <a class="knopf zweit" href={url('wiederholen')} data-kw-wh hidden>Heute wiederholen</a>
         <span class="leise" data-kw-weiter-info>Fünf Minuten vor dem Start: Auftrag, Ausrüstung, Regeln.</span>
       </div>
+      <p class="plan-heute" data-kw-plan hidden></p>
       <div class="rangleiste" aria-label="Dein Rang">
         <div class="rang-zeile"><b data-kw-level>Neuling</b><span class="leise" data-kw-naechster></span></div>
         <div class="balken"><span data-kw-balken></span></div>
@@ -51,6 +52,7 @@ import { SEITE, url } from '../config';
         <li><strong>Selbst tun.</strong> Ein simuliertes Terminal im Browser und Aufgaben auf deinem eigenen Linux. Prüfungsfragen sind oft so gebaut, dass nur weiterkommt, wer den Befehl wirklich schon getippt hat.</li>
         <li><strong>Wiederholen mit Abstand.</strong> Was du gelernt hast, kommt nach einem Tag, drei Tagen, einer Woche und so weiter zurück, gemischt über alle Themen.</li>
         <li><strong>Prüfen wie in echt.</strong> Probeprüfungen mit Zeitlimit, gewichtet wie die echten Prüfungen, mit Auswertung nach Lernziel.</li>
+        <li><strong>Mit Plan zum Termin.</strong> Der <a href={url('planer')}>Lernplaner</a> verteilt die offenen Missionen bis zu deinem Prüfungsdatum und gibt dir den Plan als Datei für deinen Kalender.</li>
       </ul>
       <p><a href={url('briefing')}>Missionsbriefing: was du mitbringen solltest und welche Regeln gelten.</a><br><a href={url('ueber')}>Warum genau so? Die Studienlage und ihre Grenzen.</a></p>
     </div>
@@ -58,7 +60,8 @@ import { SEITE, url } from '../config';
 </Basis>
 
 <script>
-  import { aktuelleMission, beiAenderung, heute, laden, level, wiederholungen, xpGesamt } from '../scripts/engine';
+  import { aktuelleMission, aktuellerPlan, beiAenderung, heute, laden, level, wiederholungen, xpGesamt } from '../scripts/engine';
+  import { datumLang, kurzfassung } from '../scripts/planer';
   import { KAMPAGNEN, LEVEL, missionenVon } from '../data/kampagne';
   import { url } from '../config';
   function zeigen() {
@@ -89,6 +92,16 @@ import { SEITE, url } from '../config';
     }
     const n = Object.values(wiederholungen()).filter((e) => e.faellig <= heute()).length;
     document.querySelector<HTMLElement>('[data-kw-wh]')!.hidden = n === 0;
+    const plan = aktuellerPlan();
+    const planEl = document.querySelector<HTMLElement>('[data-kw-plan]')!;
+    planEl.hidden = !plan || !!plan.fehler;
+    if (plan && !plan.fehler) {
+      const t = plan.tage.find((x) => x.datum >= heute());
+      const text = !t ? 'Im Lernplan steht nichts mehr an.' : t.datum === heute() ? `Heute im Lernplan: ${kurzfassung(t)}.` : `Heute ist kein Lerntag. Als Nächstes im Lernplan, ${datumLang(t.datum, true)}: ${kurzfassung(t)}.`;
+      planEl.innerHTML = '';
+      const a = document.createElement('a'); a.href = url('planer'); a.textContent = 'Zum Plan';
+      planEl.append(text + ' ', a);
+    }
     KAMPAGNEN.forEach((k) => {
       const el = document.querySelector<HTMLElement>(`[data-kk="${k.id}"]`);
       if (!el) return;
@@ -110,6 +123,7 @@ import { SEITE, url } from '../config';
   .leise-text { color: var(--leise); }
   .weiter { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: 1.6rem 0 2rem; }
   .rangleiste { max-width: 24rem; }
+  .plan-heute { margin: -0.8rem 0 1.6rem; padding: 0.5rem 0.9rem; border-left: 3px solid var(--akzent); background: var(--flaeche-leicht); border-radius: 0 var(--radius-klein) var(--radius-klein) 0; max-width: 42rem; }
   .rang-zeile { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.4rem; font-size: 0.95rem; }
   .balken { height: 8px; background: var(--tief); border-radius: 4px; overflow: hidden; border: 1px solid var(--flaeche); }
   .balken span { display: block; height: 100%; width: 0; background: var(--akzent); transition: width 0.6s; }

@@ -1,0 +1,237 @@
+---
+// Lernplaner: Prüfungstermine eintragen, offene Missionen verteilen, Wiederholungen planen, Kalender exportieren.
+import Basis from '../layouts/Basis.astro';
+import { PRUEFUNGEN } from '../scripts/planer';
+import { KAMPAGNEN } from '../data/kampagne';
+import { url } from '../config';
+const akteText = (akte: string[]) => {
+  const k = KAMPAGNEN.find((x) => x.akte.some((a) => a.teil === akte[0]))!;
+  const nr = akte.map((t) => k.akte.find((a) => a.teil === t)!.nr);
+  return `Kampagne ${k.nr}, Akt ${nr[0]} bis ${nr[nr.length - 1]}`;
+};
+const wochentage = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'Fr'], ['6', 'Sa'], ['0', 'So']];
+---
+<Basis titel="Lernplaner" beschreibung="Prüfungstermin eintragen, die offenen Missionen bis dahin verteilen und den Plan in den eigenen Kalender übernehmen.">
+  <section class="huelle text seite" data-pl>
+    <h1>Lernplaner</h1>
+    <p>Trag ein, wann du welche Prüfung schreiben willst und an welchen Tagen du lernen kannst. Der Planer verteilt die Missionen, die dir noch fehlen, setzt Wiederholungen für jeden Akt und legt die Generalprobe kurz vor den Termin. Den Plan nimmst du als Kalenderdatei mit, dann erinnert dich dein eigener Kalender.</p>
+
+    <form class="pl-form" data-pl-form>
+      <fieldset>
+        <legend>Prüfungstermine</legend>
+        <p class="leise klein">Nur die Prüfungen eintragen, die du planst. Ein Datum lässt sich jederzeit ändern oder löschen.</p>
+        {PRUEFUNGEN.map((p) => (
+          <div class="pl-pruefung">
+            <label for={`pl-${p.id}`}><b>{p.name}</b><span class="leise klein">{akteText(p.akte)}</span></label>
+            <input type="date" id={`pl-${p.id}`} data-pl-pruefung={p.id} />
+          </div>
+        ))}
+      </fieldset>
+      <fieldset>
+        <legend>Lerntage pro Woche</legend>
+        <div class="pl-tage">
+          {wochentage.map(([w, n]) => <label><input type="checkbox" data-pl-tag={w} /> {n}</label>)}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Termin im Kalender</legend>
+        <div class="pl-zeit">
+          <label>Beginn <input type="time" data-pl-uhrzeit value="18:00" /></label>
+          <label>Länge <select data-pl-dauer><option value="30">30 Minuten</option><option value="45">45 Minuten</option><option value="60" selected>1 Stunde</option><option value="90">1,5 Stunden</option><option value="120">2 Stunden</option></select></label>
+        </div>
+        <p class="leise klein">Die Länge legt nur fest, wie viel Platz der Termin in deinem Kalender belegt. Für eine bestimmte Lernzeit pro Tag gibt es keinen belegten Richtwert, wähl, was in deinen Alltag passt.</p>
+      </fieldset>
+    </form>
+
+    <p class="meldung fehler" data-pl-fehler role="status"></p>
+
+    <div data-pl-ergebnis hidden>
+      <h2>Dein Plan</h2>
+      <ul class="pl-abschnitte" data-pl-abschnitte></ul>
+      <ul class="pl-hinweise" data-pl-hinweise></ul>
+      <div class="pl-export">
+        <button class="knopf" type="button" data-pl-ics>Kalenderdatei herunterladen (.ics)</button>
+        <span class="leise klein" data-pl-ics-info></span>
+      </div>
+
+      <h3>Die nächsten zwei Wochen</h3>
+      <ol class="pl-tagliste" data-pl-naechste></ol>
+      <details class="pl-ganz">
+        <summary>Ganzen Plan zeigen</summary>
+        <ol class="pl-tagliste" data-pl-alle></ol>
+      </details>
+      <p class="leise klein">Der Plan rechnet bei jedem Besuch neu: Was du geschafft hast, fällt heraus, Rückstände verteilen sich auf die verbleibenden Tage. Wiederholungen mit einer Probeprüfung hakt der Planer selbst ab, sobald du die Probe noch einmal machst. Bosskämpfe hakst du von Hand ab.</p>
+    </div>
+
+    <details class="warum">
+      <summary>So kommt der Plan in deinen Kalender</summary>
+      <p>Die Datei <code>linux-lernplan.ics</code> ist ein Standardformat, das alle üblichen Kalender lesen. Sie entsteht in deinem Browser, nichts wird hochgeladen. Am besten legst du dafür einen eigenen Kalender an, etwa „Linux-Lernplan“. Dann kannst du einen alten Plan später mit einem Klick löschen und den neuen einlesen.</p>
+      <ul>
+        <li><strong>Windows mit Outlook:</strong> Doppelklick auf die Datei öffnet sie in Outlook, dort die Termine übernehmen.</li>
+        <li><strong>macOS mit Apple Kalender:</strong> Doppelklick auf die Datei, dann als Ziel „Neuer Kalender“ wählen.</li>
+        <li><strong>Linux mit Thunderbird:</strong> Menü <em>Datei → Öffnen → Kalenderdatei</em> oder <em>Termine und Aufgaben → Importieren</em>. Im GNOME-Kalender genügt ein Doppelklick.</li>
+        <li><strong>Google Kalender:</strong> Im Browser unter <em>Einstellungen → Importieren und exportieren</em> die Datei wählen und den Zielkalender angeben. Danach erscheinen die Termine auch in der App auf dem Handy.</li>
+        <li><strong>iPhone und iPad:</strong> Die Datei in der App „Dateien“ oder als Mail-Anhang antippen, dann „Alle hinzufügen“.</li>
+      </ul>
+      <p>Jeder Lerntag ist ein Termin mit Erinnerung 15 Minuten vorher, die Prüfung ein ganztägiger Termin mit Erinnerung am Vorabend. In der Beschreibung stehen die Links zu den Missionen. Manche Kalender, etwa Google Kalender, übernehmen Erinnerungen aus importierten Dateien nicht. Dort stellst du für den Kalender eine Standard-Erinnerung ein.</p>
+      <p>Eine Benachrichtigung direkt von dieser Seite gibt es nicht: Ohne Server und ohne Konto kann sie dich nicht zuverlässig erreichen, wenn der Browser geschlossen ist. Dein Kalender kann das.</p>
+    </details>
+
+    <details class="warum">
+      <summary>Warum diese Abstände?</summary>
+      <p><strong>Wiederholen nach Abstand zur Prüfung.</strong> Cepeda und Kollegen ließen über 1350 Menschen Fakten lernen, nach einer Pause von bis zu dreieinhalb Monaten einmal wiederholen und bis zu einem Jahr später testen. Der beste Abstand bis zur Wiederholung wuchs mit der Zeit bis zum Test, sein Anteil daran sank: etwa 20 bis 40 Prozent bei einer Woche, etwa 5 bis 10 Prozent bei einem Jahr. Jenseits des besten Abstands sank das Ergebnis nur allmählich (Cepeda et al., 2008).</p>
+      <p>Der Planer nimmt die Mitte dieser Spannen (30 Prozent bei einer Woche, 7,5 Prozent bei einem Jahr) und rechnet dazwischen gleitend. Beispiel: Ein Akt endet 60 Tage vor der Prüfung, dann kommt seine Wiederholung nach etwa 10 Tagen. Diese Zwischenwerte sind eine Vereinfachung, kein Messergebnis.</p>
+      <p><strong>Was die Studie nicht zeigt.</strong> Sie prüfte Faktenwissen und genau eine Wiederholung, keine praktischen Fertigkeiten wie das Arbeiten im Terminal und keine Prüfung mit 60 Fragen. Dass der Abstand auch hier am besten passt, ist plausibel, aber nicht nachgewiesen. Für die täglichen Karten unter <a href={url('wiederholen')}>Wiederholen</a> gelten weiter die festen Abstände des Karteisystems.</p>
+      <p><strong>Wie viel pro Tag?</strong> Der Planer teilt die offenen Missionen gleichmäßig auf deine Lerntage auf. Die Zahl pro Lerntag ist reine Rechnung und ein Vorschlag. Wie lange eine Mission dauert, hängt von dir ab. Schau nach den ersten Missionen, ob der Plan in deinen Alltag passt, und schieb sonst das Datum oder nimm Lerntage dazu. Eine wissenschaftlich begründete Tagesdosis gibt es dafür nicht.</p>
+      <p class="leise klein">Cepeda, N. J., Vul, E., Rohrer, D., Wixted, J. T. &amp; Pashler, H. (2008). Spacing effects in learning: A temporal ridgeline of optimal retention. <em>Psychological Science, 19</em>(11), 1095–1102. <a href="https://doi.org/10.1111/j.1467-9280.2008.02209.x">doi:10.1111/j.1467-9280.2008.02209.x</a>. Weitere Quellen auf der Seite <a href={url('ueber#forschung')}>Über</a>.</p>
+    </details>
+
+    <p class="pl-loeschen"><button class="knopf zweit" type="button" data-pl-loeschen hidden>Plan löschen</button></p>
+  </section>
+</Basis>
+
+<script>
+  import { aktuellerPlan, beiAenderung, heute, planEinstellungen, planSetzen, wiederholungen } from '../scripts/engine';
+  import { datumLang, kalender, PRUEFUNGEN, STANDARD, plus, type PlanEinstellungen, type Tag } from '../scripts/planer';
+  import { url } from '../config';
+  const box = document.querySelector<HTMLElement>('[data-pl]')!;
+  const $ = <T extends HTMLElement = HTMLElement>(q: string) => box.querySelector<T>(q)!;
+  const $$ = <T extends HTMLElement = HTMLElement>(q: string) => [...box.querySelectorAll<T>(q)];
+  const datumsFelder = $$<HTMLInputElement>('[data-pl-pruefung]');
+  const tagFelder = $$<HTMLInputElement>('[data-pl-tag]');
+  const min = plus(heute(), 1);
+  datumsFelder.forEach((f) => { f.min = min; f.max = plus(heute(), 3 * 365); });
+
+  function eintragen(e: PlanEinstellungen) {
+    datumsFelder.forEach((f) => (f.value = e.pruefungen[f.dataset.plPruefung as keyof typeof e.pruefungen] ?? ''));
+    tagFelder.forEach((f) => (f.checked = e.tage.includes(Number(f.dataset.plTag))));
+    $<HTMLInputElement>('[data-pl-uhrzeit]').value = e.uhrzeit;
+    $<HTMLSelectElement>('[data-pl-dauer]').value = String(e.dauer);
+  }
+  function auslesen(): PlanEinstellungen {
+    const alt = planEinstellungen() ?? STANDARD;
+    const pruefungen: PlanEinstellungen['pruefungen'] = {};
+    datumsFelder.forEach((f) => { if (f.value) pruefungen[f.dataset.plPruefung as keyof typeof pruefungen] = f.value; });
+    return {
+      pruefungen,
+      tage: tagFelder.filter((f) => f.checked).map((f) => Number(f.dataset.plTag)),
+      uhrzeit: $<HTMLInputElement>('[data-pl-uhrzeit]').value || '18:00',
+      dauer: Number($<HTMLSelectElement>('[data-pl-dauer]').value) || 60,
+      erledigt: alt.erledigt,
+    };
+  }
+
+  const ART: Record<string, string> = { mission: 'Mission', wiederholung: 'Wiederholung', generalprobe: 'Generalprobe', karten: 'Karten', pruefung: 'Prüfung' };
+  function tagElement(t: Tag, e: PlanEinstellungen): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'pl-tag' + (t.datum === heute() ? ' pl-heute' : '') + (t.aufgaben.some((a) => a.art === 'pruefung') ? ' pl-pruef' : '');
+    const kopf = document.createElement('p'); kopf.className = 'pl-datum';
+    kopf.textContent = (t.datum === heute() ? 'Heute, ' : '') + datumLang(t.datum, true);
+    li.append(kopf);
+    const ul = document.createElement('ul');
+    for (const a of t.aufgaben) {
+      const z = document.createElement('li'); z.dataset.art = a.art;
+      const marke = document.createElement('span'); marke.className = 'pl-art'; marke.textContent = ART[a.art]; z.append(marke, ' ');
+      if (a.art === 'karten') {
+        const n = t.datum === heute() ? Object.values(wiederholungen()).filter((x) => x.faellig <= heute()).length : 0;
+        const l = document.createElement('a'); l.href = url('wiederholen'); l.textContent = n ? `${a.titel} (heute ${n})` : a.titel; z.append(l);
+      } else if (a.mission) {
+        const l = document.createElement('a'); l.href = url(`mission/${a.mission}`); l.textContent = a.titel; z.append(l);
+      } else z.append(a.titel);
+      if (a.hinweis) { const h = document.createElement('span'); h.className = 'pl-hinweis'; h.textContent = a.hinweis; z.append(h); }
+      if (a.art === 'wiederholung' || a.art === 'generalprobe') {
+        const lab = document.createElement('label'); lab.className = 'pl-erledigt';
+        const c = document.createElement('input'); c.type = 'checkbox';
+        c.addEventListener('change', () => { const neu = auslesen(); neu.erledigt = [...new Set([...e.erledigt, a.id])]; planSetzen(neu); });
+        lab.append(c, ' erledigt'); z.append(lab);
+      }
+      ul.append(z);
+    }
+    li.append(ul);
+    return li;
+  }
+
+  function zeigen() {
+    const e = planEinstellungen();
+    $('[data-pl-loeschen]').hidden = !e;
+    const fehler = $('[data-pl-fehler]');
+    if (!e) { $('[data-pl-ergebnis]').hidden = true; fehler.textContent = ''; return; }
+    const plan = aktuellerPlan()!;
+    fehler.textContent = plan.fehler ?? '';
+    $('[data-pl-ergebnis]').hidden = !!plan.fehler;
+    if (plan.fehler) return;
+    const ab = $('[data-pl-abschnitte]'); ab.innerHTML = '';
+    for (const s of plan.abschnitte) {
+      const li = document.createElement('li');
+      const namen = s.pruefungen.map((id) => PRUEFUNGEN.find((p) => p.id === id)!.name).join(' und ');
+      const tageBis = Math.round((Date.parse(s.datum) - Date.parse(heute())) / 86400000);
+      li.innerHTML = '<b></b><br><span></span>';
+      li.querySelector('b')!.textContent = `${namen} am ${datumLang(s.datum)} (in ${tageBis} Tagen)`;
+      li.querySelector('span')!.textContent = s.missionen === 0
+        ? 'Alle Missionen dafür sind geschafft. Bis zur Prüfung stehen Wiederholungen, die Generalprobe und die fälligen Karten im Plan.'
+        : `${s.missionen} offene Missionen auf ${s.lerntage} Lerntage verteilt, also etwa ${String(s.proLerntag).replace('.', ',')} pro Lerntag. Das ist ein Vorschlag aus der Rechnung, keine Empfehlung aus der Forschung.`;
+      ab.append(li);
+    }
+    const hw = $('[data-pl-hinweise]'); hw.innerHTML = '';
+    for (const h of plan.hinweise) { const li = document.createElement('li'); li.textContent = h; hw.append(li); }
+    const bis = plus(heute(), 13);
+    const naechste = $('[data-pl-naechste]'); naechste.innerHTML = '';
+    const kommend = plan.tage.filter((t) => t.datum <= bis);
+    for (const t of kommend) naechste.append(tagElement(t, e));
+    if (!kommend.length) naechste.innerHTML = '<li class="leise">In den nächsten zwei Wochen steht nichts an.</li>';
+    const alle = $('[data-pl-alle]'); alle.innerHTML = '';
+    for (const t of plan.tage) alle.append(tagElement(t, e));
+    const termine = plan.tage.filter((t) => t.aufgaben.some((a) => a.art !== 'pruefung')).length;
+    $('[data-pl-ics-info]').textContent = `${termine} Lerntermine und ${plan.abschnitte.reduce((n, s) => n + s.pruefungen.length, 0)} Prüfungstermine.`;
+  }
+
+  $('[data-pl-form]').addEventListener('change', () => planSetzen(auslesen()));
+  $('[data-pl-ics]').addEventListener('click', () => {
+    const e = planEinstellungen(); const plan = aktuellerPlan();
+    if (!e || !plan || plan.fehler) return;
+    const basis = new URL(url(''), location.origin).href.replace(/\/?$/, '/');
+    const blob = new Blob([kalender(plan, e, basis)], { type: 'text/calendar;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'linux-lernplan.ics';
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $('[data-pl-loeschen]').addEventListener('click', () => { planSetzen(undefined); eintragen(STANDARD); });
+
+  eintragen(planEinstellungen() ?? STANDARD);
+  zeigen();
+  beiAenderung(zeigen);
+</script>
+
+<style>
+  .pl-form { display: grid; gap: 1rem; margin: 1.5rem 0; }
+  .pl-form fieldset { border: 1px solid var(--flaeche); border-radius: var(--radius); padding: 0.9rem 1.1rem 1rem; background: var(--flaeche-leicht); margin: 0; }
+  .pl-form legend { font-weight: 700; color: var(--akzent-hell); padding: 0 0.4rem; }
+  .pl-pruefung { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 0.45rem 0; border-top: 1px solid var(--flaeche); }
+  .pl-pruefung label { display: flex; flex-direction: column; }
+  .pl-form input[type='date'], .pl-form input[type='time'] { font: inherit; color: var(--text); background: var(--tief); border: 1px solid var(--leise-dunkel); border-radius: var(--radius-klein); padding: 0.4em 0.6em; color-scheme: dark; }
+  .pl-tage { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .pl-tage label { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.7rem; border: 1px solid var(--flaeche); border-radius: 999px; background: var(--tief); cursor: pointer; }
+  .pl-tage input { accent-color: var(--akzent); }
+  .pl-zeit { display: flex; gap: 1.2rem; flex-wrap: wrap; }
+  .pl-zeit label { display: inline-flex; align-items: center; gap: 0.5rem; }
+  .pl-abschnitte { padding-left: 1.2rem; }
+  .pl-abschnitte li { margin: 0.5rem 0; }
+  .pl-hinweise { padding-left: 1.2rem; color: var(--warnung); }
+  .pl-hinweise:empty { display: none; }
+  .pl-export { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: 1.2rem 0 0.5rem; }
+  .pl-tagliste { list-style: none; padding: 0; display: grid; gap: 0.6rem; }
+  .pl-tagliste :global(.pl-tag) { border: 1px solid var(--flaeche); border-left: 3px solid var(--leise-dunkel); border-radius: var(--radius-klein); padding: 0.6rem 0.9rem; background: var(--tief); }
+  .pl-tagliste :global(.pl-heute) { border-left-color: var(--akzent); }
+  .pl-tagliste :global(.pl-pruef) { border-left-color: var(--gut); }
+  .pl-tagliste :global(.pl-datum) { font-weight: 700; margin: 0 0 0.3rem; }
+  .pl-tagliste :global(ul) { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; }
+  .pl-tagliste :global(.pl-art) { display: inline-block; min-width: 7.5rem; font-size: 0.8rem; font-family: var(--mono); color: var(--leise); }
+  .pl-tagliste :global([data-art='wiederholung'] .pl-art), .pl-tagliste :global([data-art='generalprobe'] .pl-art) { color: var(--akzent-hell); }
+  .pl-tagliste :global([data-art='pruefung'] .pl-art) { color: var(--gut); }
+  .pl-tagliste :global(.pl-hinweis) { display: block; margin-left: 7.5rem; font-size: 0.88rem; color: var(--leise); }
+  .pl-tagliste :global(.pl-erledigt) { margin-left: 7.5rem; font-size: 0.88rem; cursor: pointer; display: block; }
+  @media (max-width: 36rem) { .pl-tagliste :global(.pl-hinweis), .pl-tagliste :global(.pl-erledigt) { margin-left: 0; } }
+  .pl-ganz { margin: 1rem 0; }
+  .pl-ganz summary, .warum summary { cursor: pointer; font-weight: 700; color: var(--akzent-hell); }
+  .warum { margin-top: 2rem; }
+  .pl-loeschen { margin-top: 2rem; }
+</style>

@@ -8,7 +8,7 @@ const ausruestung = [
   { t: 'Dein Rechner schafft zwei virtuelle Maschinen gleichzeitig, und du darfst Software darauf installieren.', hilfe: 'Mission 0.2 führt durch die Einrichtung. Ohne eigenes Labor geht es mit dem Simulator weiter, die Laboraufgaben lassen sich überspringen. Auf Firmenrechnern ist Virtualisierung oft gesperrt.' },
   { t: 'Du kannst die Virtualisierung im BIOS oder UEFI einschalten, falls sie aus ist.', hilfe: 'Das Menü sieht bei jedem Hersteller anders aus. Such nach „Intel VT-x“, „AMD-V“ oder „SVM“ zusammen mit dem Namen deines Rechners. Meldet die VM-Software beim Start einen Fehler zur Virtualisierung, ist sie meist ausgeschaltet.' },
   { t: 'Kurze englische Texte schrecken dich nicht ab.', hilfe: 'Der Simulator spricht Deutsch. Auf deinem eigenen Linux sind Fehlermeldungen und Handbuchseiten oft englisch. Ein Wörterbuch genügt am Anfang, die Fachwörter lernst du nebenbei.' },
-  { t: 'Du kannst mehrmals pro Woche kurz üben, auch über mehrere Monate.', hilfe: 'Der Kurs lebt vom Wiederholen mit Abstand: Karten kommen nach Tagen und Wochen zurück. Einmal im Monat einen ganzen Tag lernen bringt weniger als oft und kurz.' },
+  { t: 'Du kannst mehrmals pro Woche kurz üben, auch über mehrere Monate.', hilfe: 'Der Kurs lebt vom Wiederholen mit Abstand: Karten kommen nach Tagen und Wochen zurück. Einmal im Monat einen ganzen Tag lernen bringt weniger als oft und kurz. Steht dein Prüfungstermin schon fest, verteilt der Lernplaner die Missionen bis dahin.', planer: true },
 ];
 ---
 <Basis titel="Missionsbriefing" beschreibung="Bevor deine Mission zum Linux-Profi startet: Auftrag, Lage, Ausrüstung und Regeln.">
@@ -38,6 +38,7 @@ const ausruestung = [
           <li>LPIC-1 und LPIC-2 kannst du auch auf Deutsch ablegen. <strong>Die Prüfung 303 für LPIC-3 Security gibt es nur auf Englisch und Japanisch.</strong> Spätestens in Kampagne 3 lernst du die Fachbegriffe deshalb auch auf Englisch.</li>
           <li>Die Prüfungen kosten Geld und laufen über Pearson VUE. Der Kurs selbst ist kostenlos.</li>
         </ul>
+        <p>Wenn du schon weißt, wann du eine Prüfung schreiben willst, trag das Datum in den <a href={url('planer')}>Lernplaner</a> ein. Er verteilt die Missionen bis dahin, plant Wiederholungen und gibt dir den Plan als Kalenderdatei mit Erinnerungen.</p>
         <p class="leise klein">Stand: November 2026. Quellen: <a href="https://www.lpi.org/8hg6">Übersicht der Zertifikate beim LPI</a>, <a href="https://www.pearsonvue.com/us/en/lpi.html">LPI bei Pearson VUE</a>. Preise und Sprachen können sich ändern, prüf sie vor der Anmeldung.</p>
       </li>
 
@@ -49,7 +50,7 @@ const ausruestung = [
           {ausruestung.map((a, i) => (
             <li>
               <label><input type="checkbox" data-i={i} /> <span>{a.t}</span></label>
-              <p class="hilfe" data-br-hilfe>{a.hilfe}</p>
+              <p class="hilfe" data-br-hilfe>{a.hilfe}{a.planer && <> <a href={url('planer')}>Zum Lernplaner</a></>}</p>
             </li>
           ))}
         </ul>
