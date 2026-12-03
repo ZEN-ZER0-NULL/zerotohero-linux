@@ -3,6 +3,7 @@
 | Befehl | Was er prüft | Braucht |
 |---|---|---|
 | `npm run test:fragen` | Fragen für Probeprüfungen: doppelte IDs und Fragen, kaputte Indizes, auffällig lange richtige Antworten | Node |
+| `npm run test:planer` | Lernplaner: Verteilung der Missionen, Reihenfolge, Abstände der Wiederholungen, Kalenderdatei nach RFC 5545 | Node |
 | `npm run test:e2e` | Spielt jede spielbare Mission im Browser mit den Lösungen aus `loesungen.json` durch | gebaute Seite unter `LTH_URL` (Standard `http://localhost:4321`, also `npm run build && npx astro preview`), Python mit `playwright`, optional `CHROME` |
 | `npm run test:vergleich` | Führt die Fälle aus `vergleich/faelle/` in einem echten Debian 12 aus und vergleicht die Rückgabecodes mit dem Simulator | Docker |
 | `node tests/rep.mjs 'BEFEHLE' '{WELT}'` | Befehle im Simulator abspielen, `#z ZUSTAND` prüft einen Zustand | Node |

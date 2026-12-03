@@ -1,6 +1,7 @@
 // Spiel-Engine: Fortschritt, Erfahrungspunkte, Freischaltung, Export/Import.
 // Alles bleibt im Browser (localStorage). Kein Server, keine Cookies.
 import { KAMPAGNEN, LEVEL, missionenVon, vorherige, type TeilKey } from '../data/kampagne';
+import { planen, STANDARD, type Plan, type PlanEinstellungen } from './planer';
 
 const KEY = 'linuxtohero:v1';
 
@@ -18,6 +19,7 @@ export interface Zustand {
   wiederholen: Record<string, Wiederholung>;   // Karteikarten und Prüfungsfragen im Wiederholsystem
   proben: { id: string; am: string; prozent: number; proZiel: Record<string, [number, number]> }[];
   frei?: string[];                             // per Sprung-Code freigeschaltete Missionen, '*' = alle
+  plan?: PlanEinstellungen;                    // Lernplaner: Prüfungstermine und Lerntage
 }
 
 export interface Wiederholung { box: number; faellig: string; richtig: number; falsch: number; }
@@ -247,6 +249,27 @@ export function probeSpeichern(p: Zustand['proben'][number]) {
   const z = laden();
   z.proben = [...(z.proben ?? []), p].slice(-50);
   speichern(z);
+}
+
+// ---------- Lernplaner ----------
+export function planEinstellungen(): PlanEinstellungen | undefined {
+  const p = laden().plan;
+  return p ? { ...STANDARD, ...p } : undefined;
+}
+export function planSetzen(p: PlanEinstellungen | undefined) {
+  const z = laden();
+  if (p) z.plan = p; else delete z.plan;
+  speichern(z);
+}
+/** Der aktuelle Plan aus dem gespeicherten Fortschritt, oder undefined ohne Einstellungen. */
+export function aktuellerPlan(): Plan | undefined {
+  const e = planEinstellungen();
+  if (!e) return undefined;
+  const z = laden();
+  const fertig = Object.fromEntries(Object.entries(z.missionen).map(([id, m]) => [id, heute(new Date(m.am))]));
+  const proben: Record<string, string[]> = {};
+  for (const p of z.proben ?? []) (proben[p.id] ??= []).push(heute(new Date(p.am)));
+  return planen(e, { fertig, proben }, heute());
 }
 
 export function zuruecksetzen() {
