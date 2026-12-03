@@ -31,8 +31,8 @@ import { SEITE, url } from '../config';
     <p class="leise">Jede Kachel ist ein offizielles Lernziel. Je breiter, desto mehr Fragen kommen in der Prüfung dazu.</p>
     <div class="raster">
       {KAMPAGNEN.map((k) => (
-        <a class="kk" href={url(`kampagne/${k.id}`)} data-kk={k.id}>
-          <p class="kk-nr">Kampagne {k.nr}</p>
+        <a class:list={['kk', { 'kk-bald': k.geplant }]} href={url(`kampagne/${k.id}`)} data-kk={k.id} data-kk-geplant={k.geplant}>
+          <p class="kk-nr">Kampagne {k.nr}{k.geplant && <span class="kk-geplant">geplant bis {k.geplant}</span>}</p>
           <h3>{k.titel}</h3>
           <p class="kk-kurz">{k.kurz}</p>
           <Lernzielkarte kampagne={k.id} klein />
@@ -94,7 +94,7 @@ import { SEITE, url } from '../config';
       if (!el) return;
       const liste = missionenVon(k).filter((m) => m.bereit);
       const fertig = liste.filter((m) => z.missionen[m.id]).length;
-      el.querySelector('[data-kk-stand]')!.textContent = liste.length === 0 ? 'In Arbeit: Lehrplan steht, Missionen folgen.' : fertig === 0 ? `${liste.length} Missionen spielbar` : `${fertig} von ${liste.length} spielbaren Missionen geschafft`;
+      el.querySelector('[data-kk-stand]')!.textContent = liste.length === 0 ? (el.dataset.kkGeplant ? `In Planung: Lehrplan steht, Start bis ${el.dataset.kkGeplant}.` : 'In Arbeit: Lehrplan steht, Missionen folgen.') : fertig === 0 ? `${liste.length} Missionen spielbar` : `${fertig} von ${liste.length} spielbaren Missionen geschafft`;
       const m = aktuelleMission(k.id);
       el.querySelector('[data-kk-knopf]')!.textContent = liste.length === 0 ? 'Lehrplan ansehen' : fertig === 0 ? 'Kampagne ansehen' : m.bereit && !z.missionen[m.id] ? `Weiter mit ${m.nr}` : 'Kampagne ansehen';
     });
@@ -120,6 +120,9 @@ import { SEITE, url } from '../config';
   .kk h3 { margin: 0.1rem 0 0.4rem; font-size: 1.3rem; }
   .kk-nr { color: var(--akzent-hell); font-weight: 700; font-size: 0.9rem; margin: 0; }
   .kk-kurz { margin: 0 0 0.9rem; }
+  .kk-nr { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; }
+  .kk-geplant { padding: 0.1rem 0.6rem; border-radius: 999px; border: 1px dashed var(--akzent); color: var(--akzent-hell); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.03em; }
+  .kk-bald { border-style: dashed; background: linear-gradient(135deg, rgba(203, 166, 247, 0.07), transparent 55%), var(--flaeche-leicht); }
   .kk-knopf { pointer-events: none; align-self: flex-start; margin-top: auto; }
   .willkommen { padding-top: 1.5rem; }
   .willkommen h2 { margin-top: 1rem; }

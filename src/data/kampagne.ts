@@ -436,6 +436,7 @@ export interface Kampagne {
   voraussetzung?: string;
   ueberschrift: string;   // große Überschrift auf der Kampagnenseite
   einstieg: string;       // ein Absatz darunter
+  geplant?: string;       // Kampagne noch nicht spielbar: wann sie erscheinen soll (Monat Jahr)
   akte: Akt[];
 }
 
@@ -456,6 +457,7 @@ export const KAMPAGNEN: Kampagne[] = [
     voraussetzung: 'Für das Zertifikat brauchst du ein gültiges LPIC-2. Kampagne 2 sollte komplett sein.',
     ueberschrift: 'Sichere Linux-Systeme im ganzen Unternehmen ab.',
     einstieg: 'In einem abgeschotteten Labor baust du eine eigene Zertifizierungsstelle, härtest Rechner, sperrst Prozesse mit SELinux ein, filterst Pakete mit nftables und prüfst deine Abwehr mit den Werkzeugen der Angreifer.',
+    geplant: 'März 2027',
     akte: LPIC3 },
 ];
 
