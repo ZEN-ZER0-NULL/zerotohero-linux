@@ -1,0 +1,139 @@
+{
+ "name": "Postfix, Sieve und Dovecot: Rückgabecodes",
+ "version": "echo $(postconf -h mail_version 2>/dev/null) $(dovecot --version 2>/dev/null) $(dpkg-query -W -f='${Package}=${Version} ' postfix dovecot-core dovecot-sieve 2>/dev/null || rpm -q --qf '%{NAME}=%{VERSION}-%{RELEASE} ' postfix dovecot dovecot-pigeonhole)",
+ "welt": {
+  "mail": {
+   "postfix": true,
+   "dovecot": true,
+   "sieve": true
+  }
+ },
+ "vorbereitung": [
+  "mkdir -p /tmp/lth-pf"
+ ],
+ "faelle": [
+  {
+   "name": "postconf: Standardwert",
+   "dateien": {},
+   "befehl": "postconf -d message_size_limit",
+   "aufraeumen": []
+  },
+  {
+   "name": "postconf: unbekannter Parameter",
+   "dateien": {},
+   "befehl": "postconf -d gibt_es_nicht",
+   "aufraeumen": []
+  },
+  {
+   "name": "postconf -c: gültige main.cf",
+   "dateien": {
+    "/tmp/lth-pf/main.cf": {
+     "inhalt": "myhostname = mx.example.org\nmynetworks = 127.0.0.0/8 10.9.0.0/24\nmessage_size_limit = 2097152\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "postconf -c /tmp/lth-pf -n",
+   "aufraeumen": []
+  },
+  {
+   "name": "postconf -c: Zeile ohne =",
+   "dateien": {
+    "/tmp/lth-pf/main.cf": {
+     "inhalt": "myhostname = mx.example.org\nmynetworks 127.0.0.0/8\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "postconf -c /tmp/lth-pf -n",
+   "aufraeumen": []
+  },
+  {
+   "name": "postconf -c: Verzeichnis ohne main.cf",
+   "dateien": {},
+   "befehl": "postconf -c /tmp/lth-gibtsnicht -n",
+   "aufraeumen": []
+  },
+  {
+   "name": "postconf -e mit -c",
+   "dateien": {
+    "/tmp/lth-pf/main.cf": {
+     "inhalt": "myhostname = mx.example.org\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "postconf -c /tmp/lth-pf -e message_size_limit=1048576 && postconf -c /tmp/lth-pf -h message_size_limit 2>/dev/null",
+   "ausgabe": true,
+   "aufraeumen": []
+  },
+  {
+   "name": "sievec: gültiges Skript",
+   "dateien": {
+    "/tmp/lth.sieve": {
+     "inhalt": "require [\"fileinto\", \"copy\"];\nif header :contains \"subject\" \"Rechnung\" {\n  fileinto \"Rechnungen\";\n} elsif address :domain \"from\" \"example.com\" {\n  redirect :copy \"anna@example.org\";\n}\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "sievec /tmp/lth.sieve",
+   "aufraeumen": ["rm -f /tmp/lth.svbin"]
+  },
+  {
+   "name": "sievec: fileinto ohne require",
+   "dateien": {
+    "/tmp/lth.sieve": {
+     "inhalt": "if header :contains \"subject\" \"Rechnung\" {\n  fileinto \"Rechnungen\";\n}\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "sievec /tmp/lth.sieve",
+   "aufraeumen": ["rm -f /tmp/lth.svbin"]
+  },
+  {
+   "name": "sievec: fehlendes Semikolon",
+   "dateien": {
+    "/tmp/lth.sieve": {
+     "inhalt": "require \"fileinto\";\nif exists \"list-id\" {\n  fileinto \"Newsletter\"\n}\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "sievec /tmp/lth.sieve",
+   "aufraeumen": ["rm -f /tmp/lth.svbin"]
+  },
+  {
+   "name": "sievec: unbekannte Erweiterung",
+   "dateien": {
+    "/tmp/lth.sieve": {
+     "inhalt": "require \"gibtsnicht\";\nkeep;\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "sievec /tmp/lth.sieve",
+   "aufraeumen": ["rm -f /tmp/lth.svbin"]
+  },
+  {
+   "name": "sieve-test: Ablage im Ordner",
+   "dateien": {
+    "/tmp/lth.sieve": {
+     "inhalt": "require \"fileinto\";\nif header :contains \"subject\" \"Rechnung\" { fileinto \"Rechnungen\"; stop; }\nif exists \"x-spam-flag\" { discard; }\n",
+     "modus": "644"
+    },
+    "/tmp/lth.eml": {
+     "inhalt": "From: a@example.com\nTo: b@example.org\nSubject: Rechnung 1\n\nx\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "sieve-test /tmp/lth.sieve /tmp/lth.eml",
+   "aufraeumen": []
+  },
+  {
+   "name": "doveconf: eine Einstellung",
+   "dateien": {},
+   "befehl": "doveconf -h ssl",
+   "aufraeumen": []
+  },
+  {
+   "name": "doveconf: unbekannte Einstellung",
+   "dateien": {},
+   "befehl": "doveconf gibt_es_nicht",
+   "aufraeumen": []
+  }
+ ]
+}

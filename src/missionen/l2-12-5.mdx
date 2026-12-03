@@ -1,0 +1,189 @@
+---
+id: l2-12-5
+checks:
+  - id: k1
+  - id: reihe
+  - id: k2
+  - id: luecke
+  - id: sieve
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Aufbau"
+    v: "require [\"fileinto\", \"vacation\", \"copy\"]; · if TEST { … } elsif TEST { … } else { … } · jeder Befehl endet mit ; · Kommentare mit # oder /* */"
+  - t: "Aktionen"
+    v: "keep · fileinto \"Ordner\" · redirect \"adr\" (mit :copy Kopie) · reject \"Grund\" · discard · stop · vacation :days 7 :subject \"…\" \"Text\""
+  - t: "Tests"
+    v: "header :contains \"subject\" \"Rechnung\" · address :domain \"from\" \"example.com\" · exists \"list-id\" · size :over 1M · anyof(…), allof(…), not · :is, :contains, :matches (* ?)"
+  - t: "Werkzeuge"
+    v: "sievec SKRIPT (Syntax, erzeugt .svbin) · sieve-test SKRIPT MAIL · Dovecot: ~/.dovecot.sieve (aktiv), ~/sieve/ · procmail: ~/.procmailrc (veraltet)"
+karten:
+  - f: "Welche Sieve-Aktion legt eine Mail in einen Ordner?"
+    a: ["fileinto"]
+  - f: "Welche Erweiterung muss für vacation per require geladen werden?"
+    a: ["vacation"]
+  - f: "Was passiert mit einer Mail, wenn ein Sieve-Skript keine Aktion ausführt?"
+    a: ["implicit keep", "keep", "sie landet in INBOX", "INBOX"]
+  - f: "Welcher Befehl prüft ein Sieve-Skript auf Syntaxfehler?"
+    a: ["sievec"]
+  - f: "Welcher Befehl zeigt, was ein Skript mit einer bestimmten Mail täte?"
+    a: ["sieve-test"]
+  - f: "Wie heißt die Konfigurationsdatei von procmail im Heimatverzeichnis?"
+    a: [".procmailrc", "~/.procmailrc"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Reihenfolge from '../components/Reihenfolge.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Lenas Posteingang quillt über: Rechnungen der Lieferanten, Newsletter, Werbung und dazwischen die Mails von Max zum Schichtplan. Nächste Woche ist sie im Urlaub. Auf werkstatt läuft inzwischen Dovecot mit dem Sieve-Plugin, und in ~/mails liegen vier Beispielmails. **Deine Mission: Schreib Lena ein Sieve-Skript, das sortiert, Werbung verwirft, Max' Mails an Anna mitschickt und eine Abwesenheitsnotiz verschickt, und prüf es mit sievec und sieve-test.** Lernziel 211.2.
+
+## Filtern beim Zustellen
+
+<Karte nr={1} titel="Sieve in drei Minuten">
+**Sieve** (RFC 5228) ist eine kleine Sprache zum Filtern von Mails beim Zustellen. Sie kennt keine Schleifen und keine Variablen im Grundumfang, damit ein Benutzerskript dem Server nicht schaden kann. Der MDA führt es aus, bei Dovecot das Plugin **Pigeonhole** in LDA oder LMTP. Ein Skript:
+
+```
+require ["fileinto", "vacation"];
+
+# Rechnungen in einen eigenen Ordner
+if header :contains "subject" "Rechnung" {
+  fileinto "Rechnungen";
+  stop;
+}
+if exists "list-id" {
+  fileinto "Newsletter";
+}
+```
+
+Jeder Befehl endet mit **;**, Blöcke stehen in geschweiften Klammern. Zeichenketten in Anführungszeichen, Listen in eckigen Klammern. Alles außer keep, discard, stop, redirect und if braucht eine Erweiterung, die oben mit **require** geladen wird. Fehlt sie, meldet der Compiler *unknown command 'fileinto'*.
+
+| Aktion | Wirkung |
+|---|---|
+| **keep** | in INBOX ablegen |
+| **fileinto "Ordner"** | in einen Ordner ablegen (require "fileinto") |
+| **redirect "adr"** | weiterleiten, mit **:copy** zusätzlich behalten (require "copy") |
+| **reject "Grund"** | ablehnen, der Absender bekommt eine Nachricht (require "reject") |
+| **discard** | still verwerfen |
+| **stop** | Skript hier beenden |
+| **vacation** | Abwesenheitsnotiz, höchstens einmal je Absender in :days Tagen (require "vacation") |
+
+Führt das Skript keine ablegende Aktion aus, gilt **implicit keep**: Die Mail landet in INBOX. fileinto, redirect, reject und discard heben es auf.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Aktionen" fragen={[
+  { frage: 'Ein Skript enthält nur: if header :contains "subject" "Test" { discard; }. Eine Mail mit dem Betreff „Rechnung“ kommt an. Was passiert?', richtig: 'Sie landet durch implicit keep in INBOX', falsch: ['Sie wird verworfen, weil keine Regel passt', 'Sie wird abgelehnt'], erklaerung: 'Ohne ausgeführte Aktion greift implicit keep.' },
+  { frage: 'Welcher Unterschied besteht zwischen reject und discard?', richtig: 'reject benachrichtigt den Absender, discard verwirft still', falsch: ['discard benachrichtigt den Absender, reject verwirft still', 'Beide verwerfen still, reject schreibt nur ins Protokoll'], erklaerung: 'Bei Spam ist discard besser: Gefälschte Absender bekämen sonst Rückläufer (Backscatter).' },
+]} />
+
+<Karte nr={2} titel="Tests, Prüfen, Aktivieren">
+Die wichtigsten Tests:
+
+```
+header  :contains "subject" "Rechnung"
+header  :is "x-spam-flag" "YES"
+address :domain "from" "lieferant.example"
+address :localpart "to" "bestellung"
+exists  "list-id"
+size    :over 1M
+anyof (test1, test2)     # oder
+allof (test1, test2)     # und
+not exists "date"
+```
+
+Vergleiche: **:is** (gleich), **:contains** (enthält), **:matches** (Muster mit * und ?). Groß- und Kleinschreibung zählt standardmäßig nicht.
+
+Zum Prüfen bringt Pigeonhole zwei Werkzeuge mit:
+
+```
+sievec ~/sieve/filter.sieve                       # Syntax prüfen, filter.svbin schreiben
+sieve-test ~/sieve/filter.sieve ~/mails/rechnung.eml   # zeigt, was passieren würde
+```
+
+sieve-test listet unter *Performed actions* die Aktionen und unter *Implicit keep* die Ablage in INBOX. Ausgeführt wird dabei nichts.
+
+Dovecot sucht das aktive Skript dort, wo die Einstellung `sieve` im plugin-Block von 90-sieve.conf hinzeigt. Debian: `sieve = file:~/sieve;active=~/.dovecot.sieve`, also Skripte in ~/sieve und ein symbolischer Link ~/.dovecot.sieve auf das aktive. Mailprogramme verwalten die Skripte über **ManageSieve** (Port 4190, Paket dovecot-managesieved).
+</Karte>
+
+<Reihenfolge id="reihe" titel="Reihenfolge: Ein Skript in Betrieb nehmen" aufgabe="Bring die Schritte in eine sinnvolle Reihenfolge." schritte={[
+  'Skript in ~/sieve/filter.sieve schreiben',
+  'Mit sievec auf Syntaxfehler prüfen',
+  'Mit sieve-test gegen Beispielmails prüfen',
+  'Link ~/.dovecot.sieve auf das Skript setzen',
+  'Eine echte Mail schicken und den Ordner prüfen',
+]} />
+
+<Karte nr={3} titel="Und procmail?">
+Vor Sieve war **procmail** der übliche Filter. Postfix ruft es mit `mailbox_command = /usr/bin/procmail` als MDA auf, die Regeln stehen in **~/.procmailrc**:
+
+```
+:0
+* ^Subject:.*Rechnung
+Rechnungen/
+
+:0
+* ^X-Spam-Flag: YES
+/dev/null
+```
+
+Jede Regel beginnt mit `:0`, darunter Bedingungen mit `*` (reguläre Ausdrücke gegen den Kopf) und eine Aktion: Ordner (mit / am Ende als Maildir), `! adresse` zum Weiterleiten, `| befehl`. procmail wird seit Jahren nicht mehr gepflegt. 211.2 verlangt dafür nur Kenntnis, gearbeitet wird mit Sieve.
+</Karte>
+
+<Merke>require für alles außer keep, discard, stop, redirect und if. fileinto, redirect (:copy), reject, discard, stop, vacation :days. Ohne Aktion implicit keep. header, address, exists, size, anyof, allof, not mit :is, :contains, :matches. sievec prüft, sieve-test zeigt. Dovecot: ~/.dovecot.sieve. procmail: ~/.procmailrc, veraltet.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Tests" fragen={[
+  { frage: 'Welcher Test trifft alle Mails, deren Absender zur Domain lieferant.example gehört?', richtig: 'address :domain "from" "lieferant.example"', falsch: ['header :is "from" "lieferant.example"', 'domain :is "from" "lieferant.example"'], erklaerung: ':domain vergleicht nur den Teil hinter @. header :is würde den ganzen Inhalt der Zeile vergleichen.' },
+  { frage: 'sievec meldet „unknown command \'fileinto\' (only reported once at first occurrence)“. Was fehlt?', richtig: 'require "fileinto"; am Anfang des Skripts', falsch: ['Das Paket dovecot-sieve', 'Ein Semikolon nach fileinto'], erklaerung: 'fileinto ist eine Erweiterung und muss geladen werden.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Lenas Filter" aufgabe="Ergänze das Skript."
+  code={`___ ["fileinto", "copy", "vacation"];
+
+if header :is "x-spam-flag" "YES" {
+  ___;
+  stop;
+}
+if address :is "from" "max@lab.example.org" {
+  redirect ___ "anna@lab.example.org";
+}
+if exists "list-id" {
+  ___ "Newsletter";
+}
+vacation ___ 7 :subject "Abwesend" "Ich bin bis zum 7. Dezember nicht im Haus.";`}
+  luecken={[
+    { loesungen: ['require'] },
+    { loesungen: ['discard'] },
+    { loesungen: [':copy'] },
+    { loesungen: ['fileinto'] },
+    { loesungen: [':days'] },
+  ]} />
+
+<Terminal id="sieve" titel="Terminal: Lenas Sieve-Skript" welt={{ mail: { sieve: true } }} aufgaben={[
+  { text: 'Schau dir die Beispielmails in ~/mails an.', befehl: '^(ls|cat|less|head|more|grep) .*mails', frage: 'Welche Kopfzeile hat nur der Newsletter (ohne Doppelpunkt)?', antwort: ['List-Id', 'list-id', 'Precedence'] },
+  { text: 'Leg ~/sieve/filter.sieve an: Mails mit „Rechnung“ im Betreff kommen in den Ordner Rechnungen.', zustand: 'sievetest(skript=/home/lena/sieve/filter.sieve,mail=/home/lena/mails/rechnung.eml)~store:Rechnungen' },
+  { text: 'Newsletter (alles mit einer Kopfzeile List-Id) kommen in den Ordner Newsletter, Werbung mit X-Spam-Flag: YES wird still verworfen und sonst nicht weiter bearbeitet.', zustand: 'sievetest(skript=/home/lena/sieve/filter.sieve,mail=/home/lena/mails/newsletter.eml)~store:Newsletter && sievetest(skript=/home/lena/sieve/filter.sieve,mail=/home/lena/mails/werbung.eml)~^discard$ && sievetest(skript=/home/lena/sieve/filter.sieve,mail=/home/lena/mails/rechnung.eml)~store:Rechnungen' },
+  { text: 'Mails von max@lab.example.org sollen zusätzlich an anna@lab.example.org gehen, Lena behält sie trotzdem.', zustand: 'sievetest(skript=/home/lena/sieve/filter.sieve,mail=/home/lena/mails/max.eml)~redirect:anna@lab.example.org && sievetest(skript=/home/lena/sieve/filter.sieve,mail=/home/lena/mails/max.eml)~store:INBOX' },
+  { text: 'Für alle Mails außer Werbung soll eine Abwesenheitsnotiz rausgehen, höchstens einmal je Absender in 7 Tagen.', zustand: 'sievetest(skript=/home/lena/sieve/filter.sieve,mail=/home/lena/mails/max.eml)~vacation:.*:7 && sievetest(skript=/home/lena/sieve/filter.sieve,mail=/home/lena/mails/werbung.eml)~^discard$' },
+  { text: 'Übersetze das Skript mit sievec und prüf es mit sieve-test gegen die Rechnung.', befehl: '^sieve-test \\S*filter\\.sieve \\S*rechnung\\.eml$', zustand: 'datei:/home/lena/sieve/filter.svbin~.', frage: 'Was steht unter „Implicit keep“?', antwort: ['(none)', 'none'] },
+]} />
+
+<Labor id="labor" titel="Labor: sieve-test in einer VM"
+  aufgabe="Installiere dovecot-sieve in einer Debian-VM, schreib ein Skript mit fileinto und prüf es mit sieve-test gegen eine selbst geschriebene Mail."
+  befehl={"sudo apt install -y dovecot-sieve\nprintf 'require \"fileinto\";\\nif header :contains \"subject\" \"Rechnung\" { fileinto \"Rechnungen\"; }\\n' > t.sieve\nprintf 'From: a@b.example\\nSubject: Rechnung 1\\n\\nx\\n' > m.eml\nsieve-test t.sieve m.eml"}
+  muster={["store message in folder: Rechnungen"]}
+  erfolg="sieve-test zeigt die Ablage im Ordner Rechnungen." />
+
+<Hinweis titel="Prüfungstipp">
+211.2 nennt die Sieve-Aktionen keep, fileinto, redirect, reject, discard, stop und vacation sowie procmail zur Kenntnis. Übe, ein kurzes Skript im Kopf gegen eine Mail durchzuspielen, besonders implicit keep und stop. Im Entwurf 5.0 ist 211.2 weiter enthalten (nicht geprüft, ob procmail dort noch genannt wird).
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Was bewirkt stop in einem Sieve-Skript?', richtig: 'Die Auswertung endet, bereits ausgeführte Aktionen bleiben gültig', falsch: ['Die Mail wird verworfen', 'Der Absender bekommt eine Fehlermeldung'], erklaerung: 'stop beendet nur das Skript. Gab es vorher keine Aktion, greift implicit keep.' },
+  { frage: 'Welche Option von vacation legt fest, wie oft derselbe Absender höchstens eine Antwort bekommt?', richtig: ':days', falsch: [':interval', ':once'], erklaerung: 'vacation merkt sich Absender und antwortet ihnen nur einmal in :days Tagen. Ohne Angabe gelten 7.' },
+  { frage: 'Wo liegt bei Dovecot auf Debian standardmäßig das aktive Sieve-Skript eines Benutzers?', richtig: '~/.dovecot.sieve', falsch: ['~/.procmailrc', '/etc/dovecot/sieve/BENUTZER.sieve'], erklaerung: 'Meist ein Link auf ein Skript in ~/sieve.' },
+]} />

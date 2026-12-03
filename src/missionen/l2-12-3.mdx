@@ -1,0 +1,182 @@
+---
+id: l2-12-3
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: postfaecher
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Aliase"
+    v: "/etc/aliases: NAME: ZIEL, ZIEL · danach newaliases (= postalias /etc/aliases = sendmail -bi) · ~/.forward je Benutzer · \\lena verhindert weitere Auflösung"
+  - t: "Virtuelle Domain"
+    v: "virtual_alias_domains = lager.example.org · virtual_alias_maps = hash:/etc/postfix/virtual · Zeilen: ADRESSE ZIEL[, ZIEL] · @domain fängt alles · postmap /etc/postfix/virtual · postmap -q ADR hash:/etc/postfix/virtual"
+  - t: "Postfach"
+    v: "Vorgabe /var/mail/BENUTZER (mbox) · home_mailbox = Maildir/ (Schrägstrich!) · mailbox_command = /usr/bin/procmail · mailbox_transport = lmtp:unix:private/dovecot-lmtp"
+  - t: "Grenzen"
+    v: "message_size_limit (Vorgabe 10240000) · mailbox_size_limit (Vorgabe 51200000, Debian 0 = ohne) · mailbox_size_limit ≥ message_size_limit · 552 5.3.4 message file too big"
+karten:
+  - f: "Welcher Befehl baut /etc/aliases.db neu?"
+    a: ["newaliases", "postalias /etc/aliases", "sendmail -bi"]
+  - f: "Welcher Befehl baut die Datenbank für /etc/postfix/virtual?"
+    a: ["postmap /etc/postfix/virtual", "postmap hash:/etc/postfix/virtual"]
+  - f: "Welcher Wert von home_mailbox schaltet auf Maildir um?"
+    a: ["Maildir/"]
+  - f: "Welcher Parameter begrenzt die Größe einer einzelnen Mail?"
+    a: ["message_size_limit"]
+  - f: "Welche Datei im Heimatverzeichnis leitet die Mails eines Benutzers weiter?"
+    a: ["~/.forward", ".forward"]
+  - f: "Wie fragst du in einer Postfix-Tabelle einen Schlüssel ab?"
+    a: ["postmap -q", "postmap -q SCHLÜSSEL hash:DATEI"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Das Lager bekommt eine eigene Domain: lager.example.org. Tom soll die Mails an info@ lesen, Bestellungen an versand@ gehen an Tom und Max. Meldungen von cron an root sollen bei Lena landen, die Gruppe lager braucht eine gemeinsame Adresse, und weil Dovecot bald die Postfächer ausliefern soll, stellt Lena auf Maildir um. **Deine Mission: Richte Aliase, eine virtuelle Domain und Maildir-Postfächer ein und begrenz die Größe der Mails.** Lernziel 211.1.
+
+## Wer bekommt die Mail?
+
+<Karte nr={1} titel="Aliase und .forward">
+Für lokale Empfänger schaut Postfix zuerst in die **Aliase**. Sie stehen in **/etc/aliases** im Format `name: ziel, ziel`:
+
+```
+postmaster:  root
+root:        lena
+lager:       tom, anna
+archiv:      /var/mail/archiv.mbox
+ticket:      "|/usr/local/bin/ticket-anlegen"
+```
+
+Ziele können lokale Benutzer, andere Adressen, Dateien oder Befehle (mit `|`) sein. Postfix liest nicht die Textdatei, sondern **/etc/aliases.db**. Nach jeder Änderung baut **newaliases** sie neu (gleichwertig: `postalias /etc/aliases` oder `sendmail -bi`). Ein reload ist dafür nicht nötig, Postfix bemerkt die neue Datenbank.
+
+Jeder Benutzer kann seine Mails mit **~/.forward** weiterleiten, eine Adresse je Zeile. Wer eine Kopie behalten will, schreibt sich selbst mit Backslash dazu: `\lena, lena.privat@example.net`. Der Backslash verhindert, dass Postfix lena erneut über Aliase und .forward auflöst.
+
+Ein Alias für postmaster ist Pflicht: RFC 5321 verlangt, dass jeder Mailserver Post an postmaster annimmt.
+</Karte>
+
+<Karte nr={2} titel="Virtuelle Domains und Tabellen">
+Eine **virtuelle Alias-Domain** hat keine eigenen Postfächer. Jede Adresse wird auf andere Adressen umgeschrieben:
+
+```
+# /etc/postfix/main.cf
+virtual_alias_domains = lager.example.org
+virtual_alias_maps = hash:/etc/postfix/virtual
+
+# /etc/postfix/virtual
+info@lager.example.org      tom
+versand@lager.example.org   tom, max
+@lager.example.org          lena        # alles andere (catch-all)
+```
+
+`hash:` steht für eine Berkeley-DB-Datei. Wie bei den Aliasen liest Postfix nicht den Text, sondern **/etc/postfix/virtual.db**, die **postmap** baut:
+
+```
+sudo postmap /etc/postfix/virtual
+postmap -q versand@lager.example.org hash:/etc/postfix/virtual
+```
+
+Fehlt die .db, antwortet smtpd mit `451 4.3.0 Temporary lookup failure`. Unbekannte Adressen der Domain lehnt er mit `550 5.1.1 … User unknown in virtual alias table` ab. Eine Domain gehört nie gleichzeitig in mydestination und virtual_alias_domains.
+
+Für Domains mit echten Postfächern ohne Systemkonto gibt es **virtual_mailbox_domains**, **virtual_mailbox_maps** und **virtual_mailbox_base**. Die Zustellung übernimmt dann der Dienst virtual oder Dovecot. Weitere Tabellen nach demselben Muster: transport_maps (Ziel je Domain), sender_canonical_maps (Absender umschreiben), access-Tabellen für Restriktionen.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Aliase und Tabellen" fragen={[
+  { frage: 'Lena ergänzt in /etc/postfix/virtual die Zeile einkauf@lager.example.org anna, startet aber nur postfix reload. Was passiert mit Mails an einkauf@?', richtig: 'Sie werden mit 550 abgelehnt, weil virtual.db die Zeile noch nicht enthält', falsch: ['Sie gehen an anna, weil reload die Datei neu liest', 'Sie gehen an root als Ersatz'], erklaerung: 'Erst postmap überträgt die Textdatei in die Datenbank.' },
+  { frage: 'Was bewirkt die Zeile root: lena in /etc/aliases nach newaliases?', richtig: 'Mails an root gehen an lena', falsch: ['lena darf Mails im Namen von root verschicken', 'Mails an lena gehen zusätzlich an root'], erklaerung: 'Links der Alias, rechts die Ziele.' },
+]} />
+
+## Wo landet die Mail?
+
+<Karte nr={3} titel="mbox, Maildir und Grenzen">
+Ohne weitere Einstellung schreibt local alle Mails eines Benutzers in eine Datei **/var/mail/BENUTZER** im **mbox**-Format: Jede Nachricht beginnt mit einer Zeile `From absender datum`. Mit
+
+```
+home_mailbox = Maildir/
+```
+
+stellt local in ein **Maildir** im Heimatverzeichnis zu: drei Unterverzeichnisse **new**, **cur** und **tmp**, jede Mail eine eigene Datei. Der Schrägstrich am Ende ist wichtig. Ohne ihn schreibt Postfix in eine mbox-Datei namens Maildir. Maildir braucht kein Sperren der ganzen Datei und verträgt gleichzeitiges Zustellen und Lesen besser.
+
+Andere Wege ins Postfach: **mailbox_command** übergibt jede Mail an ein Programm wie procmail, **mailbox_transport** an einen anderen Dienst, zum Beispiel Dovecot über LMTP.
+
+Zwei Grenzen gehören zu den Kontingenten von Postfix:
+
+| Parameter | Vorgabe | gilt für |
+|---|---|---|
+| **message_size_limit** | 10240000 (gut 10 MB) | eine Mail einschließlich Kopf; zu groß: `552 5.3.4 Error: message file too big` |
+| **mailbox_size_limit** | 51200000 | eine mbox-Datei oder eine einzelne Maildir-Datei; Debian setzt 0 (ohne Grenze) |
+
+mailbox_size_limit darf nicht kleiner sein als message_size_limit. Echte Kontingente je Benutzer (etwa 1 GB je Postfach) setzt man im Dateisystem (quota) oder im MDA, bei Dovecot mit dem quota-Plugin. Anhänge werden in Base64 übertragen und dabei etwa ein Drittel größer.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Dateien und Befehle" aufgabe="Ordne zu, was zusammengehört." paare={[
+  { links: '/etc/aliases', rechts: 'newaliases' },
+  { links: '/etc/postfix/virtual', rechts: 'postmap' },
+  { links: '~/.forward', rechts: 'Weiterleitung eines einzelnen Benutzers' },
+  { links: 'home_mailbox = Maildir/', rechts: 'eine Datei je Mail in new, cur, tmp' },
+  { links: 'message_size_limit', rechts: '552 5.3.4 Error: message file too big' },
+  { links: '/var/mail/lena', rechts: 'mbox-Postfach, alle Mails in einer Datei' },
+]} extra={['postsuper -d ALL']} />
+
+<Merke>/etc/aliases mit newaliases, /etc/postfix/virtual mit postmap: Postfix liest die .db. virtual_alias_domains plus virtual_alias_maps schreiben Adressen um. home_mailbox = Maildir/ mit Schrägstrich. message_size_limit für eine Mail, mailbox_size_limit für ein Postfach, das zweite nie kleiner als das erste.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Postfächer" fragen={[
+  { frage: 'Was passiert mit home_mailbox = Maildir (ohne Schrägstrich)?', richtig: 'local schreibt alle Mails in eine mbox-Datei ~/Maildir', falsch: ['Postfix legt ein Maildir an, der Schrägstrich ist egal', 'postfix check bricht mit einem Fehler ab'], erklaerung: 'Erst der Schrägstrich am Ende macht daraus ein Maildir.' },
+  { frage: 'message_size_limit = 2097152. Jemand hängt eine Datei mit 1,8 MB an. Was passiert?', richtig: 'Die Mail wird abgelehnt, weil der Anhang durch Base64 über 2 MB wächst', falsch: ['Sie geht durch, 1,8 MB liegt unter 2 MB', 'Postfix teilt die Mail in zwei Teile'], erklaerung: 'Base64 macht aus 3 Bytes 4 Zeichen, dazu kommen Kopf und Zeilenumbrüche.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Lager-Domain" aufgabe="Ergänze Konfiguration und Befehle."
+  code={`# main.cf
+virtual_alias_domains = lager.example.org
+virtual_alias_maps = ___:/etc/postfix/virtual
+home_mailbox = ___
+
+# /etc/postfix/virtual
+info@lager.example.org      tom
+versand@lager.example.org   tom, max
+
+# danach
+sudo ___ /etc/postfix/virtual
+sudo postfix reload
+
+# /etc/aliases ergänzen und
+sudo ___`}
+  luecken={[
+    { loesungen: ['hash', 'lmdb', 'btree'] },
+    { loesungen: ['Maildir/'] },
+    { loesungen: ['postmap'] },
+    { loesungen: ['newaliases', 'postalias /etc/aliases'] },
+  ]} />
+
+<Terminal id="postfaecher" titel="Terminal: Postfächer auf werkstatt" welt={{ mail: { postfix: 'lan' } }} aufgaben={[
+  { text: 'Mails an root sollen bei lena landen.', zustand: 'ziel(an=root)~to=<lena@ && datei:/etc/aliases~^root:' },
+  { text: 'Leg einen Alias lager an, der an tom und anna geht.', zustand: 'ziel(an=lager@lab.example.org)~to=<tom@ && ziel(an=lager@lab.example.org)~to=<anna@' },
+  { text: 'Richte die virtuelle Domain lager.example.org ein: info@ geht an tom, versand@ an tom und max, andere Adressen der Domain lehnt Postfix ab.', zustand: 'smtp(von=203.0.113.50,an=info@lager.example.org)=250 && ziel(an=versand@lager.example.org)~to=<max@ && ziel(an=info@lager.example.org)~to=<tom@ && smtp(von=203.0.113.50,an=chef@lager.example.org)=550' },
+  { text: 'Frag die Tabelle mit postmap ab, ohne eine Mail zu schicken.', befehl: '^postmap -q \\S+ (hash:)?/etc/postfix/virtual$', frage: 'Was liefert die Abfrage für versand@lager.example.org?', antwort: ['tom, max', 'tom,max'] },
+  { text: 'Stell die lokale Zustellung auf Maildir im Heimatverzeichnis um und schick tom eine Mail.', zustand: 'postconf:home_mailbox=Maildir/ && postfix:geladen && datei:/home/tom/Maildir/new/*~.' },
+  { text: 'Keine Mail soll größer als 2 MiB (2097152 Bytes) sein. Lenas Lageplan.pdf (3 MB) im Heimatverzeichnis kommt dann nicht mehr durch.', zustand: 'postconf:message_size_limit=2097152 && postfix:geladen && smtp(groesse=3000000)=552 && smtp(groesse=900)=250' },
+]} />
+
+<Labor id="labor" titel="Labor: Maildir und virtuelle Domain"
+  aufgabe="Richte in einer VM mit Postfix eine virtuelle Domain mit einer Adresse ein, stell auf Maildir um und zeig die zugestellte Datei."
+  befehl={"echo 'info@test.example $USER' | sudo tee /etc/postfix/virtual\nsudo postmap /etc/postfix/virtual\nsudo postconf -e virtual_alias_domains=test.example virtual_alias_maps=hash:/etc/postfix/virtual home_mailbox=Maildir/\nsudo postfix reload\nswaks --to info@test.example --server localhost\nls ~/Maildir/new"}
+  muster={["^\\d+\\.\\S+"]}
+  erfolg="Eine Datei in ~/Maildir/new je Mail: Die Umschreibung und das Maildir funktionieren." />
+
+<Hinweis titel="Prüfungstipp">
+211.1 nennt ausdrücklich Aliase, Kontingente (quotas) und virtuelle Domains. Merk dir die Paare Textdatei und Befehl: aliases und newaliases, virtual und postmap. Dass Postfix die .db liest und nicht den Text, ist eine beliebte Falle.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welche Zeile in /etc/postfix/virtual leitet alle sonst unbekannten Adressen von lager.example.org an lena?', richtig: '@lager.example.org lena', falsch: ['*@lager.example.org lena', 'lager.example.org: lena'], erklaerung: 'Ein Schlüssel nur mit @domain ist der catch-all.' },
+  { frage: 'Lena will eine Kopie ihrer Mails behalten und alle zusätzlich an lena@privat.example schicken. Was schreibt sie in ~/.forward?', richtig: '\\lena, lena@privat.example', falsch: ['lena, lena@privat.example', 'copy: lena@privat.example'], erklaerung: 'Ohne Backslash würde lena erneut weitergeleitet, eine Schleife.' },
+  { frage: 'Wo legt Postfix ohne weitere Einstellung die Mails des lokalen Benutzers tom ab?', richtig: '/var/mail/tom', falsch: ['/home/tom/Maildir', '/var/spool/postfix/tom'], erklaerung: 'mail_spool_directory ist /var/mail, Format mbox.' },
+]} />

@@ -24,6 +24,7 @@ import { dnsBefehle, dnsKern, dnsStarten, dnsSystemctl, zustandDns, type DnsOpti
 import { webBefehle, webKern, webStarten, webSystemctl, zustandWeb, type WebOptionen } from './shell-web';
 import { tlsKern, opensslBefehl } from './shell-tls';
 import { clientsBefehle, clientsKern, clientsStarten, clientsSystemctl, zustandClients, type ClientsOptionen } from './shell-clients';
+import { mailBefehle, mailKern, mailStarten, mailSystemctl, zustandMail, type MailOptionen } from './shell-mail';
 import { freigabeBefehle, freigabeKern, freigabeStarten, freigabeSystemctl, zustandFreigabe, type FreigabeOptionen } from './shell-freigabe';
 import { wartungBefehle, wartungKern, wartungProgramm, wartungStarten, installBefehl, zustandWartung, type WartungOptionen } from './shell-wartung';
 import { x11Befehle, x11Dateien, grafikStarten, zustandX11 } from './shell-x11';
@@ -287,7 +288,7 @@ function modulPfad(name: string) {
   return `${ordner[name] ?? 'kernel/drivers/misc'}/${name.replace(/_/g, name === 'usb_storage' ? '-' : '_')}.ko`;
 }
 
-export interface WeltOptionen { clients?: ClientsOptionen; freigabe?: FreigabeOptionen; web?: WebOptionen; dns?: DnsOptionen; wartung?: WartungOptionen; netzwerk?: NetzwerkOptionen; speicher?: SpeicherOptionen; dsys?: DsysOptionen; start?: StartOptionen; kern?: KernOptionen; last?: LastOptionen; sicherheit?: SicherOptionen; netz?: NetzOptionen; dienste?: DienstOptionen; grafik?: 'x11' | 'wayland'; defaultTarget?: string; target?: string; ohne?: string[]; dateien?: Record<string, string>; prozesse?: Prozess[]; root?: boolean; distro?: 'debian' | 'alma' | 'suse'; virt?: string; host?: string; aptVeraltet?: boolean; geaendert?: string[]; pathStandard?: boolean; cwd?: string; rechte?: Record<string, string>; zeiten?: Record<string, number>; aliase?: Record<string, string>; extraProzesse?: Prozess[]; neuePlatte?: boolean | 'leer' | 'partitioniert' | 'formatiert'; kaputt?: string[]; }
+export interface WeltOptionen { mail?: MailOptionen; clients?: ClientsOptionen; freigabe?: FreigabeOptionen; web?: WebOptionen; dns?: DnsOptionen; wartung?: WartungOptionen; netzwerk?: NetzwerkOptionen; speicher?: SpeicherOptionen; dsys?: DsysOptionen; start?: StartOptionen; kern?: KernOptionen; last?: LastOptionen; sicherheit?: SicherOptionen; netz?: NetzOptionen; dienste?: DienstOptionen; grafik?: 'x11' | 'wayland'; defaultTarget?: string; target?: string; ohne?: string[]; dateien?: Record<string, string>; prozesse?: Prozess[]; root?: boolean; distro?: 'debian' | 'alma' | 'suse'; virt?: string; host?: string; aptVeraltet?: boolean; geaendert?: string[]; pathStandard?: boolean; cwd?: string; rechte?: Record<string, string>; zeiten?: Record<string, number>; aliase?: Record<string, string>; extraProzesse?: Prozess[]; neuePlatte?: boolean | 'leer' | 'partitioniert' | 'formatiert'; kaputt?: string[]; }
 
 export function neueWelt(o: WeltOptionen = {}): Welt {
   const verfuegbar = Object.fromEntries(MODULE.map((x) => [x.name, x]));
@@ -342,6 +343,7 @@ export function neueWelt(o: WeltOptionen = {}): Welt {
   if (o.web) webStarten(w, o.web);
   if (o.freigabe) freigabeStarten(w, o.freigabe);
   if (o.clients) clientsStarten(w, o.clients);
+  if (o.mail) mailStarten(w, o.mail);
   locateDbAnlegen(w);
   for (const d of o.kaputt ?? []) plattenKaputt(w, d);
   if (o.neuePlatte) { w.fs['/dev/sdb'] = ''; for (const p of w.platten.platten.find((x) => x.name === 'sdb')!.partitionen) w.fs['/dev/sdb' + p.nr] = ''; }
@@ -1084,7 +1086,7 @@ function wildcards(w: Welt, muster: string): string[] {
 // ---------- Befehlssuche über PATH ----------
 
 // Wo die Programme auf Debian 12 liegen (merged /usr: /bin -> usr/bin, /sbin -> usr/sbin)
-const SBIN = new Set(['dhcpd', 'dhcrelay', 'radvd', 'radvdump', 'slapd', 'slapcat', 'slapadd', 'slapindex', 'slaptest', 'slappasswd', 'sssd', 'sss_cache', 'sssctl', 'pam-auth-update', 'chpasswd', 'exportfs', 'showmount', 'rpcinfo', 'nfsstat', 'mount.nfs', 'mount.cifs', 'smbd', 'nmbd', 'winbindd', 'rpcbind', 'update-ca-certificates', 'apache2', 'apache2ctl', 'apachectl', 'httpd', 'a2enmod', 'a2dismod', 'a2ensite', 'a2dissite', 'a2enconf', 'a2disconf', 'a2query', 'nginx', 'squid', 'rndc', 'rndc-confgen', 'tsig-keygen', 'named', 'agetty', 'mkfs', 'mkfs.ext2', 'mkfs.ext3', 'mkfs.ext4', 'mkfs.xfs', 'mkfs.vfat', 'mkfs.fat', 'mkfs.exfat', 'mkfs.btrfs', 'mke2fs', 'mkswap', 'swapoff', 'blkid', 'e2fsck', 'fsck.ext2', 'fsck.ext3', 'fsck.ext4', 'tune2fs', 'e2label', 'xfs_repair', 'xfs_fsr', 'xfs_db', 'xfs_admin', 'parted', 'gdisk', 'updatedb', 'chroot', 'fdisk', 'modprobe', 'insmod', 'rmmod', 'lsmod', 'modinfo', 'depmod', 'shutdown', 'reboot', 'poweroff', 'halt', 'telinit', 'init', 'runlevel', 'ldconfig', 'update-grub', 'grub-install', 'grub-mkconfig', 'swapon', 'swapoff', 'dpkg-reconfigure', 'sshd', 'mkfs', 'fsck', 'blkid', 'parted', 'useradd', 'usermod', 'userdel', 'groupadd', 'groupmod', 'groupdel', 'hwclock', 'rsyslogd', 'logrotate', 'sendmail', 'postsuper', 'lpadmin', 'cupsenable', 'cupsdisable', 'cupsaccept', 'cupsreject', 'lpinfo', 'ifconfig', 'route', 'ifup', 'ifdown', 'visudo', 'tcpdmatch', 'service', 'ethtool', 'sshd', 'iotop', 'iftop', 'iptraf-ng', 'sysctl', 'update-initramfs', 'mkinitramfs', 'dkms', 'installkernel', 'update-rc.d', 'chkconfig', 'smartctl', 'smartd', 'xfsdump', 'xfsrestore', 'cryptsetup', 'automount', 'dumpe2fs', 'debugfs', 'xfs_info', 'mdadm', 'pvcreate', 'pvs', 'pvdisplay', 'pvremove', 'pvmove', 'pvscan', 'pvresize', 'vgcreate', 'vgs', 'vgdisplay', 'vgextend', 'vgreduce', 'vgrename', 'vgremove', 'vgchange', 'vgscan', 'lvcreate', 'lvs', 'lvdisplay', 'lvextend', 'lvreduce', 'lvresize', 'lvrename', 'lvremove', 'lvconvert', 'lvchange', 'lvscan', 'lvm', 'hdparm', 'resize2fs', 'xfs_growfs', 'sfdisk', 'fstrim', 'iscsiadm', 'iscsid', 'nvme', 'arp', 'iw', 'rfkill', 'wpa_supplicant', 'wpa_cli', 'dhclient', 'iwconfig', 'iwlist']);
+const SBIN = new Set(['postfix', 'postconf', 'postmap', 'postalias', 'postqueue', 'postcat', 'postdrop', 'dovecot', 'dhcpd', 'dhcrelay', 'radvd', 'radvdump', 'slapd', 'slapcat', 'slapadd', 'slapindex', 'slaptest', 'slappasswd', 'sssd', 'sss_cache', 'sssctl', 'pam-auth-update', 'chpasswd', 'exportfs', 'showmount', 'rpcinfo', 'nfsstat', 'mount.nfs', 'mount.cifs', 'smbd', 'nmbd', 'winbindd', 'rpcbind', 'update-ca-certificates', 'apache2', 'apache2ctl', 'apachectl', 'httpd', 'a2enmod', 'a2dismod', 'a2ensite', 'a2dissite', 'a2enconf', 'a2disconf', 'a2query', 'nginx', 'squid', 'rndc', 'rndc-confgen', 'tsig-keygen', 'named', 'agetty', 'mkfs', 'mkfs.ext2', 'mkfs.ext3', 'mkfs.ext4', 'mkfs.xfs', 'mkfs.vfat', 'mkfs.fat', 'mkfs.exfat', 'mkfs.btrfs', 'mke2fs', 'mkswap', 'swapoff', 'blkid', 'e2fsck', 'fsck.ext2', 'fsck.ext3', 'fsck.ext4', 'tune2fs', 'e2label', 'xfs_repair', 'xfs_fsr', 'xfs_db', 'xfs_admin', 'parted', 'gdisk', 'updatedb', 'chroot', 'fdisk', 'modprobe', 'insmod', 'rmmod', 'lsmod', 'modinfo', 'depmod', 'shutdown', 'reboot', 'poweroff', 'halt', 'telinit', 'init', 'runlevel', 'ldconfig', 'update-grub', 'grub-install', 'grub-mkconfig', 'swapon', 'swapoff', 'dpkg-reconfigure', 'sshd', 'mkfs', 'fsck', 'blkid', 'parted', 'useradd', 'usermod', 'userdel', 'groupadd', 'groupmod', 'groupdel', 'hwclock', 'rsyslogd', 'logrotate', 'sendmail', 'postsuper', 'lpadmin', 'cupsenable', 'cupsdisable', 'cupsaccept', 'cupsreject', 'lpinfo', 'ifconfig', 'route', 'ifup', 'ifdown', 'visudo', 'tcpdmatch', 'service', 'ethtool', 'sshd', 'iotop', 'iftop', 'iptraf-ng', 'sysctl', 'update-initramfs', 'mkinitramfs', 'dkms', 'installkernel', 'update-rc.d', 'chkconfig', 'smartctl', 'smartd', 'xfsdump', 'xfsrestore', 'cryptsetup', 'automount', 'dumpe2fs', 'debugfs', 'xfs_info', 'mdadm', 'pvcreate', 'pvs', 'pvdisplay', 'pvremove', 'pvmove', 'pvscan', 'pvresize', 'vgcreate', 'vgs', 'vgdisplay', 'vgextend', 'vgreduce', 'vgrename', 'vgremove', 'vgchange', 'vgscan', 'lvcreate', 'lvs', 'lvdisplay', 'lvextend', 'lvreduce', 'lvresize', 'lvrename', 'lvremove', 'lvconvert', 'lvchange', 'lvscan', 'lvm', 'hdparm', 'resize2fs', 'xfs_growfs', 'sfdisk', 'fstrim', 'iscsiadm', 'iscsid', 'nvme', 'arp', 'iw', 'rfkill', 'wpa_supplicant', 'wpa_cli', 'dhclient', 'iwconfig', 'iwlist']);
 const ROOT_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
 const AUCH_EXTERN = new Set(['echo', 'pwd', 'kill', 'true', 'false', 'printf', 'test', '[']);   // gibt es auch als Programm in /usr/bin
 const EIGENER_ORT: Record<string, string> = { 'apt-file': '/usr/bin' };
@@ -1883,7 +1885,7 @@ webKern({ pfad, installieren: paketeSetzen, dialog: dialogK, schreiben });
 Object.assign(befehle, webBefehle({ ...befehle }));
 {
   const vorherOs = befehle.openssl; const os = opensslBefehl();
-  befehle.openssl = (w, a, i, r) => ((w as Welt & { web?: unknown }).web || !vorherOs ? os(w, a, i, r || w.root) : vorherOs(w, a, i, r));
+  befehle.openssl = (w, a, i, r) => ((w as Welt & { web?: unknown }).web || (w as Welt & { mail?: unknown }).mail || !vorherOs ? os(w, a, i, r || w.root) : vorherOs(w, a, i, r));
   const vorher = befehle.systemctl;
   befehle.systemctl = (w, a, i, r) => webSystemctl(w, a, r || w.root) ?? vorher(w, a, i, r);
 }
@@ -1900,6 +1902,13 @@ Object.assign(befehle, clientsBefehle({ ...befehle }));
 {
   const vorher = befehle.systemctl;
   befehle.systemctl = (w, a, i, r) => clientsSystemctl(w, a, r || w.root) ?? vorher(w, a, i, r);
+}
+// E-Mail aus LPIC-2 Topic 211
+mailKern({ pfad, installieren: paketeSetzen, dialog: dialogK, schreiben });
+Object.assign(befehle, mailBefehle({ ...befehle }));
+{
+  const vorher = befehle.systemctl;
+  befehle.systemctl = (w, a, i, r) => mailSystemctl(w, a, r || w.root) ?? vorher(w, a, i, r);
 }
 { const altExit = EINGEBAUT.exit; EINGEBAUT.exit = (w, a, i, r) => chrootVerlassen(w) ?? altExit(w, a, i, r); }
 // /proc/modules wird aus dem Zustand der Module erzeugt
@@ -2011,6 +2020,7 @@ export function zustandStimmt(w: Welt, z: string): boolean {
     const zwb = zustandWeb(w, s); if (zwb !== undefined) return zwb;
     const zfg = zustandFreigabe(w, s); if (zfg !== undefined) return zfg;
     const zcl = zustandClients(w, s); if (zcl !== undefined) return zcl;
+    const zml = zustandMail(w, s); if (zml !== undefined) return zml;
     const p = zustandPakete(w, s); if (p !== undefined) return p;
     const pl = zustandPlatten(w, s); if (pl !== undefined) return pl;
     const re = zustandRechte(w, s, pfad); if (re !== undefined) return re;

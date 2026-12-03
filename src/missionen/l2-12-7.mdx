@@ -1,0 +1,146 @@
+---
+id: l2-12-7
+checks:
+  - id: k1
+  - id: reihe
+  - id: luecke
+  - id: lmtp
+  - id: labor
+    hardware: true
+  - id: k2
+spick:
+  - t: "Dovecot"
+    v: "Paket dovecot-lmtpd · 10-master.conf: service lmtp { unix_listener /var/spool/postfix/private/dovecot-lmtp { mode = 0600, user = postfix, group = postfix } } · 20-lmtp.conf: protocol lmtp { mail_plugins = $mail_plugins sieve }"
+  - t: "Postfix"
+    v: "mailbox_transport = lmtp:unix:private/dovecot-lmtp (Pfad relativ zu /var/spool/postfix) · Alternative: virtual_transport für virtuelle Postfächer · ältere Variante: mailbox_command = /usr/lib/dovecot/deliver (LDA)"
+  - t: "Sieve aktiv"
+    v: "90-sieve.conf: sieve = file:~/sieve;active=~/.dovecot.sieve · ln -s sieve/filter.sieve ~/.dovecot.sieve · fehlender Ordner: doveadm mailbox create, fileinto :create oder lda_mailbox_autocreate = yes"
+  - t: "Fehlersuche"
+    v: "mail.log: postfix/lmtp … relay=…[private/dovecot-lmtp] status=sent · dovecot: lmtp(lena): sieve: stored mail into mailbox '…' · Mailbox doesn't exist · connect … No such file or directory = Socket fehlt"
+karten:
+  - f: "Welcher Postfix-Parameter übergibt lokale Mails an Dovecot über LMTP?"
+    a: ["mailbox_transport", "mailbox_transport = lmtp:unix:private/dovecot-lmtp"]
+  - f: "Relativ zu welchem Verzeichnis sucht Postfix private/dovecot-lmtp?"
+    a: ["/var/spool/postfix", "queue_directory"]
+  - f: "Welcher Eintrag in 20-lmtp.conf lässt Dovecot Sieve beim Zustellen ausführen?"
+    a: ["mail_plugins = $mail_plugins sieve"]
+  - f: "Mit welchem Befehl legt ein Benutzer selbst einen IMAP-Ordner an?"
+    a: ["doveadm mailbox create", "doveadm mailbox create ORDNER"]
+  - f: "Was schreibt Postfix in mail.log, wenn der LMTP-Socket fehlt?"
+    a: ["No such file or directory", "connect to … No such file or directory"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Reihenfolge from '../components/Reihenfolge.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Lenas Sieve-Skript ist fertig, Dovecot läuft. Trotzdem landen alle Rechnungen im Posteingang: Postfix legt die Mails selbst in ~/Maildir ab, und Sieve kommt dabei nie zum Zug. **Deine Mission: Lass Postfix die Mails über LMTP an Dovecot übergeben, schalte Sieve beim Zustellen ein und bring eine Rechnung in den Ordner Rechnungen.** Das verbindet 211.1, 211.2 und 211.3.
+
+## Postfix übergibt, Dovecot legt ab
+
+<Karte nr={1} titel="Wer führt Sieve aus?">
+Sieve läuft im **MDA**, also in dem Programm, das die Mail ins Postfach schreibt. Mit `home_mailbox = Maildir/` ist das Postfix' eigener Dienst *local*, und der kennt kein Sieve. Damit Dovecot ablegt, übergibt Postfix die Mail per **LMTP** (Local Mail Transfer Protocol, RFC 2033). Das ist SMTP ohne Warteschlange: Der Empfänger antwortet für jeden Adressaten sofort, ob die Mail gespeichert ist.
+
+```
+smtpd → cleanup → qmgr → local ──(mailbox_transport)──► lmtp ─► Dovecot LMTP ─► Sieve ─► Maildir
+```
+
+Drei Teile gehören zusammen:
+
+**1. Dovecot lauscht.** Paket dovecot-lmtpd, dann in 10-master.conf ein Socket im Postfix-Spool, damit Postfix ihn im chroot erreicht:
+
+```
+service lmtp {
+  unix_listener /var/spool/postfix/private/dovecot-lmtp {
+    mode = 0600
+    user = postfix
+    group = postfix
+  }
+}
+```
+
+**2. Postfix übergibt.** In main.cf, der Pfad ist relativ zu /var/spool/postfix:
+
+```
+mailbox_transport = lmtp:unix:private/dovecot-lmtp
+```
+
+Aliase und .forward wertet *local* weiter selbst aus, erst die eigentliche Ablage geht an LMTP. Für virtuelle Postfächer heißt der Parameter virtual_transport.
+
+**3. Sieve ein.** In 20-lmtp.conf:
+
+```
+protocol lmtp {
+  mail_plugins = $mail_plugins sieve
+}
+```
+
+Früher rief Postfix stattdessen den Dovecot-LDA auf: `mailbox_command = /usr/lib/dovecot/deliver`. Das funktioniert noch, LMTP ist aber der übliche Weg.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: LMTP" fragen={[
+  { frage: 'Warum liegt der LMTP-Socket unter /var/spool/postfix/private?', richtig: 'Postfix-Dienste laufen im chroot unter /var/spool/postfix und sehen nur diesen Teil des Dateisystems', falsch: ['Weil Dovecot nur Sockets in Verzeichnissen namens private anlegen darf', 'Weil LMTP grundsätzlich nur unter /var/spool funktioniert'], erklaerung: 'Auf Debian laufen die meisten Postfix-Dienste im chroot (Spalte chroot in master.cf).' },
+  { frage: 'Im mail.log steht: connect to werkstatt.lab.example.org[private/dovecot-lmtp]: No such file or directory. Was fehlt?', richtig: 'Der unix_listener in Dovecot oder Dovecot läuft nicht', falsch: ['Das Postfach des Empfängers in ~/Maildir', 'Die Datei /etc/postfix/transport.db'], erklaerung: 'Postfix findet den Socket nicht. Die Mail bleibt in der Warteschlange (deferred).' },
+]} />
+
+<Reihenfolge id="reihe" titel="Reihenfolge: Der Weg einer Rechnung" aufgabe="Bring die Stationen in die richtige Reihenfolge." schritte={[
+  'smtpd nimmt die Mail von lieferant.example an',
+  'cleanup und qmgr reihen sie ein',
+  'local prüft Aliase und .forward',
+  'lmtp übergibt sie an den Socket private/dovecot-lmtp',
+  'Dovecot führt ~/.dovecot.sieve aus',
+  'fileinto legt sie in Maildir/.Rechnungen ab',
+]} />
+
+<Merke>Sieve braucht Dovecot als MDA. dovecot-lmtpd, unix_listener /var/spool/postfix/private/dovecot-lmtp (postfix, 0600), mailbox_transport = lmtp:unix:private/dovecot-lmtp, protocol lmtp mail_plugins sieve, ~/.dovecot.sieve. Fehlt der Ordner: Mailbox doesn't exist, die Mail geht in INBOX. Abhilfe: doveadm mailbox create, :create oder lda_mailbox_autocreate.</Merke>
+
+<Lueckentext id="luecke" titel="Lückentext: Die Verbindung" aufgabe="Ergänze die Konfiguration."
+  code={`# /etc/dovecot/conf.d/10-master.conf
+service lmtp {
+  ___ /var/spool/postfix/private/dovecot-lmtp {
+    mode = 0600
+    user = ___
+  }
+}
+
+# /etc/dovecot/conf.d/20-lmtp.conf
+protocol lmtp {
+  mail_plugins = $mail_plugins ___
+}
+
+# /etc/postfix/main.cf
+___ = lmtp:unix:private/dovecot-lmtp`}
+  luecken={[
+    { loesungen: ['unix_listener'] },
+    { loesungen: ['postfix'] },
+    { loesungen: ['sieve'] },
+    { loesungen: ['mailbox_transport'] },
+  ]} />
+
+<Terminal id="lmtp" titel="Terminal: Rechnungen in den Ordner" welt={{ mail: { postfix: 'lan', maildir: true, dovecot: true, sieve: true } }} aufgaben={[
+  { text: 'Installiere den LMTP-Dienst von Dovecot.', zustand: 'paket:dovecot-lmtpd=an && doveconf:protocols~lmtp' },
+  { text: 'Lass Dovecot in 10-master.conf auf dem Socket /var/spool/postfix/private/dovecot-lmtp lauschen (Modus 0600, Benutzer und Gruppe postfix) und lade neu.', zustand: 'doveconf:service lmtp/unix_listener /var/spool/postfix/private/dovecot-lmtp/user~^postfix$ && dovecot:geladen' },
+  { text: 'Stell Postfix so um, dass es lokale Mails über diesen Socket an Dovecot übergibt, lade neu und schick Lena eine Testmail.', zustand: 'postconf:mailbox_transport~^lmtp:unix:private/dovecot-lmtp$ && postfix:geladen && maillog~postfix/lmtp.*status=sent' },
+  { text: 'Schalte Sieve für LMTP ein, leg ~/sieve/filter.sieve an (Betreff mit „Rechnung“ in den Ordner Rechnungen) und mach es mit einem Link ~/.dovecot.sieve zum aktiven Skript.', zustand: 'doveconf:protocol lmtp/mail_plugins~sieve && dovecot:geladen && sieve:/home/lena/.dovecot.sieve=ok' },
+  { text: 'Schick die Rechnung aus ~/mails an lena und lies das Protokoll.', befehl: '^sendmail .*rechnung\\.eml', zustand: 'maillog~sieve: .*Rechnungen', frage: 'In welchen Ordner hat Dovecot die Mail gelegt?', antwort: ['INBOX', 'Rechnungen'] },
+  { text: 'Sorg dafür, dass die Rechnung beim nächsten Mal wirklich im Ordner Rechnungen landet, und schick sie noch einmal.', zustand: "postordner:lena:Rechnungen~Rechnung 2026" },
+]} />
+
+<Labor id="labor" titel="Labor: LMTP und Sieve in einer VM"
+  aufgabe="Verbinde in einer Debian-VM Postfix und Dovecot über LMTP, aktiviere ein Sieve-Skript mit fileinto und prüf die Ablage im Protokoll."
+  befehl={"sudo apt install -y postfix dovecot-imapd dovecot-lmtpd dovecot-sieve\n# 10-master.conf und 20-lmtp.conf wie in der Mission anpassen\nsudo systemctl reload dovecot\nsudo postconf -e mailbox_transport=lmtp:unix:private/dovecot-lmtp && sudo systemctl reload postfix\nprintf 'Subject: Rechnung 1\\n\\nx\\n' | sendmail $USER\nsudo journalctl -u dovecot | tail -3"}
+  muster={["stored mail into mailbox"]}
+  erfolg="Dovecot meldet die Ablage durch Sieve." />
+
+<Hinweis titel="Prüfungstipp">
+Die Verbindung von Postfix und Dovecot steht nicht wörtlich in den Lernzielen, ist aber der Grund, warum Sieve in 211.2 und Dovecot in 211.3 zusammen auftauchen. Merke dir mailbox_transport (oder mailbox_command für den LDA) und dass Sieve im MDA läuft, nicht im MTA.
+</Hinweis>
+
+<Quiz id="k2" titel="Abschluss" fragen={[
+  { frage: 'Ein Sieve-Skript liegt korrekt unter ~/.dovecot.sieve, wird aber nie ausgeführt. home_mailbox = Maildir/ ist gesetzt, mailbox_transport leer. Warum?', richtig: 'Postfix legt die Mails selbst ab, Dovecot ist nicht der MDA', falsch: ['Sieve-Skripte müssen in /etc/dovecot/sieve liegen', 'home_mailbox muss für Sieve auf mbox gestellt werden'], erklaerung: 'Erst mailbox_transport (LMTP) oder mailbox_command (LDA) bringt Dovecot ins Spiel.' },
+  { frage: 'Welche Einstellung lässt Dovecot fehlende Ordner beim Zustellen selbst anlegen?', richtig: 'lda_mailbox_autocreate = yes', falsch: ['mail_location = maildir:~/Maildir:CREATE', 'sieve_autocreate = folders'], erklaerung: 'Alternativ fileinto :create (Erweiterung mailbox) im Skript.' },
+]} />

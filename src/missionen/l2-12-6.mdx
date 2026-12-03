@@ -1,0 +1,178 @@
+---
+id: l2-12-6
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: dovecot
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Pakete und Dateien"
+    v: "Debian: dovecot-core, dovecot-imapd, dovecot-pop3d · Red Hat: dovecot · /etc/dovecot/dovecot.conf, conf.d/10-*.conf (!include) · Dienst dovecot"
+  - t: "Wichtige Einstellungen"
+    v: "protocols = imap pop3 lmtp · mail_location = maildir:~/Maildir oder mbox:~/mail:INBOX=/var/mail/%u · disable_plaintext_auth = yes · ssl = yes | required | no · ssl_cert = </pfad, ssl_key = </pfad"
+  - t: "doveconf"
+    v: "doveconf -n (nur Geändertes) · doveconf mail_location · doveconf -a (alles) · prüft die Syntax: Fatal mit Datei und Zeile"
+  - t: "doveadm"
+    v: "doveadm reload · doveadm auth test USER PW · doveadm user USER · doveadm mailbox list -u USER · doveadm mailbox status -u USER messages INBOX · doveadm who"
+karten:
+  - f: "Welche Einstellung legt fest, wo Dovecot die Postfächer sucht?"
+    a: ["mail_location"]
+  - f: "Welcher Befehl zeigt nur die vom Standard abweichende Dovecot-Konfiguration?"
+    a: ["doveconf -n"]
+  - f: "Mit welchem Befehl prüfst du die Anmeldung eines Benutzers an Dovecot ohne Mailprogramm?"
+    a: ["doveadm auth test", "doveadm auth test USER PW"]
+  - f: "Auf welchen Ports lauschen IMAP und IMAPS?"
+    a: ["143 und 993", "143, 993", "143 993"]
+  - f: "Auf welchen Ports lauschen POP3 und POP3S?"
+    a: ["110 und 995", "110, 995", "110 995"]
+  - f: "Welcher Wert von ssl verbietet jede Anmeldung ohne TLS?"
+    a: ["required", "ssl = required"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Postfix nimmt die Mails an und legt sie in ~/Maildir ab. Lesen kann sie aber nur, wer sich auf werkstatt anmeldet. Max will seine Mails auf dem Tablet in der Halle, Anna im Büro mit Thunderbird. **Deine Mission: Installiere Dovecot, stell es auf die Maildir-Postfächer um, verlang TLS und prüf alles mit doveconf, doveadm und einem IMAP-Dialog von Hand.** Lernziel 211.3.
+
+## IMAP und POP3 mit Dovecot
+
+<Karte nr={1} titel="Abholen statt zustellen">
+Postfix ist der MTA, er transportiert und legt ab. Zum Abholen braucht es einen eigenen Dienst:
+
+| Protokoll | Port | TLS sofort | Arbeitsweise |
+|---|---|---|---|
+| **POP3** | 110 | 995 (pop3s) | Mails herunterladen, meist danach auf dem Server löschen |
+| **IMAP** | 143 | 993 (imaps) | Mails bleiben auf dem Server, Ordner, mehrere Geräte |
+
+Auf 110 und 143 schaltet der Client mit STARTTLS (bei POP3 STLS) auf TLS um, auf 993 und 995 beginnt die Verbindung gleich mit TLS.
+
+**Dovecot** ist der verbreitetste IMAP- und POP3-Server. Debian teilt ihn in Pakete: **dovecot-core** plus **dovecot-imapd**, **dovecot-pop3d**, **dovecot-lmtpd**, **dovecot-sieve**. Red Hat liefert alles im Paket **dovecot**. Die Konfiguration beginnt in **/etc/dovecot/dovecot.conf** und holt mit `!include conf.d/*.conf` die Teile:
+
+| Datei | Inhalt |
+|---|---|
+| 10-auth.conf | disable_plaintext_auth, auth_mechanisms, passdb/userdb (über auth-system.conf.ext: PAM und passwd) |
+| 10-mail.conf | **mail_location**, Namensräume |
+| 10-master.conf | Dienste, Ports, Sockets |
+| 10-ssl.conf | **ssl**, ssl_cert, ssl_key |
+| 10-logging.conf | Protokoll, Fehlersuche |
+
+Die Pakete für IMAP und POP3 legen eigene Dateien in /usr/share/dovecot/protocols.d ab, die `protocols` erweitern. Auf Red Hat steht `protocols = imap pop3 lmtp` direkt in dovecot.conf.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: IMAP und POP3" fragen={[
+  { frage: 'Max liest Mails auf dem Tablet und am PC und will auf beiden dieselben Ordner sehen. Welches Protokoll passt?', richtig: 'IMAP, die Mails und Ordner bleiben auf dem Server', falsch: ['POP3, weil es Ordner auf dem Server synchronisiert', 'SMTP mit dem Befehl VRFY für jeden Ordner'], erklaerung: 'POP3 kennt nur ein Postfach und lädt meist herunter.' },
+  { frage: 'Welcher Port gehört zu IMAP mit TLS von Anfang an?', richtig: '993', falsch: ['143', '995'], erklaerung: '143 ist IMAP mit STARTTLS, 995 POP3S.' },
+]} />
+
+<Karte nr={2} titel="Konfigurieren und prüfen">
+Die wichtigste Einstellung ist **mail_location**. Sie muss zu dem passen, was der MDA schreibt:
+
+```
+mail_location = mbox:~/mail:INBOX=/var/mail/%u    # Standard auf Debian
+mail_location = maildir:~/Maildir                 # zu home_mailbox = Maildir/
+```
+
+`%u` ist der Benutzername, `~` sein Heimatverzeichnis. Passt die Einstellung nicht, sieht der Benutzer ein leeres Postfach, obwohl Postfix zugestellt hat.
+
+TLS steht in 10-ssl.conf. Die Zeichen `<` vor dem Pfad bedeuten: Inhalt aus der Datei lesen.
+
+```
+ssl = required
+ssl_cert = </etc/dovecot/private/dovecot.pem
+ssl_key = </etc/dovecot/private/dovecot.key
+```
+
+| ssl | Wirkung |
+|---|---|
+| no | kein TLS |
+| yes | TLS angeboten; mit **disable_plaintext_auth = yes** (Standard) keine Klartext-Passwörter ohne TLS |
+| required | jede Anmeldung nur mit TLS |
+
+Verbindungen vom selben Rechner (localhost) gelten bei Dovecot als sicher, dort klappt die Anmeldung auch ohne TLS.
+
+Werkzeuge:
+
+```
+doveconf -n                          # was vom Standard abweicht, prüft dabei die Syntax
+doveconf mail_location               # eine Einstellung
+doveadm reload                       # wie systemctl reload dovecot
+doveadm auth test max passwort       # Anmeldung prüfen
+doveadm user max                     # uid, home, mail eines Benutzers
+doveadm mailbox list -u lena         # Ordner
+doveadm mailbox status -u lena messages INBOX
+```
+
+Ein Fehler in der Konfiguration zeigt doveconf mit Datei und Zeile, zum Beispiel *doveconf: Fatal: Error in configuration file /etc/dovecot/conf.d/10-mail.conf line 30: Unknown setting: mail_lokation*. Dovecot startet dann nicht.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Wo steht was?" aufgabe="Ordne jede Einstellung ihrer Datei in conf.d zu." paare={[
+  { links: 'mail_location', rechts: '10-mail.conf' },
+  { links: 'ssl_cert', rechts: '10-ssl.conf' },
+  { links: 'disable_plaintext_auth', rechts: '10-auth.conf' },
+  { links: 'inet_listener imaps', rechts: '10-master.conf' },
+  { links: 'mail_debug', rechts: '10-logging.conf' },
+]} extra={['main.cf']} />
+
+<Karte nr={3} titel="Courier zur Kenntnis">
+211.3 verlangt **Courier IMAP** und Courier POP3 nur zur Kenntnis. Courier war früher neben Dovecot verbreitet und ist eng mit Maildir verbunden (das Format stammt von qmail, Courier hat es bekannt gemacht). Die Konfiguration liegt in /etc/courier, zum Beispiel **imapd**, **imapd-ssl**, **pop3d**, **pop3d-ssl**, die Anmeldung übernimmt **authdaemond** (Datei authdaemonrc). Courier liest nur Maildir, kein mbox. Für neue Server nimmt man heute Dovecot.
+</Karte>
+
+<Merke>POP3 110/995, IMAP 143/993. Dovecot: dovecot.conf plus conf.d. mail_location muss zum MDA passen (maildir:~/Maildir). ssl = yes | required, ssl_cert = &lt;datei. disable_plaintext_auth = yes. doveconf -n prüft, doveadm reload, auth test, user, mailbox list/status. Courier: /etc/courier, authdaemond, nur Maildir.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Konfiguration" fragen={[
+  { frage: 'Postfix legt Lenas Mails nach ~/Maildir/new, aber Thunderbird zeigt ein leeres Postfach. Was ist am wahrscheinlichsten?', richtig: 'mail_location zeigt noch auf das mbox-Postfach', falsch: ['disable_plaintext_auth verhindert das Anzeigen der Mails', 'Dovecot liest Maildir nur mit dem Paket dovecot-lmtpd'], erklaerung: 'Dovecot sucht dort, wo mail_location hinzeigt.' },
+  { frage: 'Was bedeutet das Zeichen < in ssl_cert = </etc/dovecot/private/dovecot.pem?', richtig: 'Der Wert wird aus der genannten Datei gelesen', falsch: ['Die Datei darf höchstens so groß sein wie angegeben', 'Das Zertifikat wird nur eingehend verwendet'], erklaerung: 'Ohne < wäre der Pfad selbst das Zertifikat.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Dovecot einrichten" aufgabe="Ergänze die Befehle und Einstellungen."
+  code={`# Postfächer im Maildir-Format
+mail_location = ___:~/Maildir
+
+# nur noch mit TLS anmelden
+ssl = ___
+
+$ sudo systemctl reload dovecot
+$ doveconf ___                         # nur Abweichungen zeigen
+$ sudo doveadm auth ___ max passwort   # Anmeldung prüfen
+$ sudo doveadm mailbox ___ -u lena     # Ordner auflisten`}
+  luecken={[
+    { loesungen: ['maildir'] },
+    { loesungen: ['required'] },
+    { loesungen: ['-n'] },
+    { loesungen: ['test'] },
+    { loesungen: ['list'] },
+  ]} />
+
+<Terminal id="dovecot" titel="Terminal: Dovecot auf werkstatt" welt={{ mail: { postfix: 'lan', maildir: true } }} aufgaben={[
+  { text: 'Installiere Dovecot mit IMAP und POP3.', zustand: 'dovecot:laeuft && paket:dovecot-imapd=an && paket:dovecot-pop3d=an' },
+  { text: 'Lass dir die abweichende Konfiguration zeigen.', befehl: '^doveconf( -n)?$', frage: 'Welcher Treiber steht im Block userdb?', antwort: ['passwd'] },
+  { text: 'Schick Lena mit mail eine Testmail. Postfix legt sie in ~/Maildir ab. Stell Dovecot so um, dass es dieses Postfach liest, und lade die Konfiguration neu.', zustand: 'post:lena~. && doveconf:mail_location~^maildir:~/Maildir$ && dovecot:geladen' },
+  { text: 'Prüf mit doveadm, dass sich max mit dem Passwort passwort anmelden kann.', befehl: '^doveadm auth test max passwort$', frage: 'Welches Feld steht unter „extra fields“?', antwort: ['user=max', 'max'] },
+  { text: 'Verlang TLS für jede Anmeldung von außen und lade neu. Eine Anmeldung von max-pc (192.168.1.41) mit STARTTLS muss klappen.', zustand: 'doveconf:ssl~^required$ && dovecot:geladen && imap(u=lena/geheim,von=192.168.1.41,tls=ja)=ok' },
+  { text: 'Melde dich von Hand per IMAP als lena (Passwort geheim) an, wähl INBOX und melde dich ab. Tipp: printf mit a1 LOGIN …, a2 SELECT INBOX, a3 LOGOUT und nc localhost 143.', befehl: '^printf .*LOGIN.*\\| *(nc|netcat|telnet) localhost 143$', frage: 'Wie viele Mails meldet SELECT (Zeile * N EXISTS)?', antwort: ['1'] },
+]} />
+
+<Labor id="labor" titel="Labor: Dovecot in einer VM"
+  aufgabe="Installiere in einer Debian-VM Postfix und Dovecot, stell beide auf Maildir, schick eine Mail und prüf sie mit doveadm."
+  befehl={"sudo apt install -y postfix dovecot-imapd\nsudo postconf -e home_mailbox=Maildir/ && sudo systemctl reload postfix\nsudo sed -i 's|^mail_location = .*|mail_location = maildir:~/Maildir|' /etc/dovecot/conf.d/10-mail.conf\nsudo systemctl reload dovecot\necho Test | sendmail $USER\nsudo doveadm mailbox status -u $USER messages INBOX"}
+  muster={["INBOX messages=1"]}
+  erfolg="doveadm zählt die Mail im Maildir." />
+
+<Hinweis titel="Prüfungstipp">
+211.3 nennt /etc/dovecot/, dovecot.conf, doveconf und doveadm sowie Courier zur Kenntnis. Merke dir die Ports, mail_location mit maildir und mbox und den Unterschied zwischen ssl = yes und required. Dovecot 2.4 benennt viele Einstellungen um (zum Beispiel mail_driver und mail_path statt mail_location); die Prüfung 4.5 folgt Dovecot 2.3, ob 5.0 umstellt, ist nicht geprüft.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welcher Befehl lädt die Dovecot-Konfiguration neu, ohne den Dienst zu beenden?', richtig: 'doveadm reload', falsch: ['dovecot -n reload', 'doveconf --reload'], erklaerung: 'systemctl reload dovecot wirkt gleich.' },
+  { frage: 'Welcher Befehl zeigt Heimatverzeichnis und Postfach, die Dovecot für max ermittelt?', richtig: 'doveadm user max', falsch: ['doveconf -u max', 'doveadm mailbox status max'], erklaerung: 'doveadm user fragt die userdb ab.' },
+  { frage: 'Welches Postfachformat liest Courier IMAP?', richtig: 'Nur Maildir', falsch: ['Nur mbox in /var/mail', 'mbox und Maildir, wie Dovecot'], erklaerung: 'Courier ist auf Maildir festgelegt.' },
+]} />
