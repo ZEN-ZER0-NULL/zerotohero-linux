@@ -1,0 +1,185 @@
+---
+id: l2-11-6
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: server
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Pakete und Dienst"
+    v: "Debian: slapd, ldap-utils · dpkg-reconfigure slapd setzt Suffix und Admin neu · Dienst slapd · läuft als openldap · Ports 389 (ldap), 636 (ldaps), Socket ldapi:///"
+  - t: "Konfiguration"
+    v: "cn=config in /etc/ldap/slapd.d (Red Hat: /etc/openldap/slapd.d), nicht von Hand ändern · sudo ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b cn=config · ldapmodify -Y EXTERNAL -H ldapi:/// · olcDatabase={1}mdb: olcSuffix, olcRootDN, olcRootPW, olcDbDirectory"
+  - t: "Werkzeuge"
+    v: "slappasswd -s PW · slapcat [-n 0|1] [-l DATEI] · slapadd -l DATEI (slapd angehalten, danach chown -R openldap:openldap /var/lib/ldap) · slaptest -u"
+  - t: "Schema"
+    v: "cn=schema,cn=config · core, cosine, nis, inetorgperson · olcAttributeTypes, olcObjectClasses · OID wie 1.3.6.1.1.1.2.0 · STRUCTURAL, AUXILIARY, ABSTRACT · MUST, MAY"
+karten:
+  - f: "Wie heißt der Dienst des OpenLDAP-Servers?"
+    a: ["slapd"]
+  - f: "In welchem Teilbaum steht die dynamische Konfiguration von slapd?"
+    a: ["cn=config"]
+  - f: "Mit welchem Befehl sicherst du eine LDAP-Datenbank als LDIF?"
+    a: ["slapcat"]
+  - f: "Welcher Befehl spielt LDIF direkt in die Datenbank ein, während slapd angehalten ist?"
+    a: ["slapadd"]
+  - f: "Welches Programm erzeugt einen Hash für olcRootPW?"
+    a: ["slappasswd"]
+  - f: "Was ist eine OID?"
+    a: ["Objektkennung", "Object Identifier", "eindeutige Nummer eines Attributtyps oder einer Objektklasse"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+srv1 ist acht Jahre alt und soll im Frühjahr ersetzt werden. Lena will das Verzeichnis vorher auf werkstatt umziehen und hat dort schon slapd installiert, mehr nicht: Es gibt nur den leeren Basiseintrag, und das Administratorpasswort ist noch das vorläufige „geheim“. **Deine Mission: Erkunde den neuen OpenLDAP-Server, lies Konfiguration und Schema, bau den Baum mit LDIF auf, setz ein richtiges Administratorpasswort und sichere alles mit slapcat.** Lernziel 210.4.
+
+## OpenLDAP und cn=config
+
+<Karte nr={1} titel="slapd und seine Konfiguration">
+Der Server von OpenLDAP heißt **slapd** (Stand-alone LDAP Daemon). Auf Debian installiert ihn das Paket slapd, das bei der Installation nach dem Administratorpasswort fragt und das Suffix aus dem DNS-Domänennamen des Rechners ableitet. `dpkg-reconfigure slapd` legt die Datenbank mit neuem Suffix noch einmal an. Auf Red Hat 9 gibt es OpenLDAP-Server nur noch aus EPEL, Red Hat setzt auf den 389 Directory Server.
+
+Früher stand alles in einer Datei **slapd.conf**, die nach jeder Änderung einen Neustart brauchte. Seit OpenLDAP 2.3 liegt die Konfiguration als LDAP-Teilbaum **cn=config** vor (auch slapd-config oder OLC, On-Line Configuration). Gespeichert ist sie als LDIF-Dateien in **/etc/ldap/slapd.d** (Red Hat: /etc/openldap/slapd.d). Diese Dateien bearbeitet man **nicht** von Hand (`AUTO-GENERATED FILE - DO NOT EDIT!!`), sondern mit ldapmodify. Änderungen wirken sofort.
+
+Lesen und ändern darf cn=config standardmäßig nur root über den lokalen Socket:
+
+```
+sudo ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b cn=config dn
+```
+
+`-Y EXTERNAL` meldet über SASL mit der Identität des aufrufenden Prozesses an (gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth). Die wichtigsten Einträge:
+
+| Eintrag | Inhalt |
+|---|---|
+| `cn=config` | global: olcLogLevel, olcPidFile, TLS-Zertifikate |
+| `cn=module{0}` | geladene Module, etwa back_mdb |
+| `cn=schema` mit `cn={0}core` … | Schemata |
+| `olcDatabase={-1}frontend` | Vorgaben für alle Datenbanken |
+| `olcDatabase={0}config` | die Konfiguration selbst |
+| `olcDatabase={1}mdb` | die Daten: olcSuffix, olcRootDN, olcRootPW, olcDbDirectory, olcDbIndex, olcAccess |
+
+Die Zahl in geschweiften Klammern legt die Reihenfolge fest. Die Daten liegen im **MDB**-Backend (LMDB) in **/var/lib/ldap** (data.mdb, lock.mdb), ältere Systeme nutzten hdb oder bdb.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: cn=config" fragen={[
+  { frage: 'Du willst olcLogLevel ändern. Wie gehst du vor?', richtig: 'Mit ldapmodify -Y EXTERNAL -H ldapi:/// eine LDIF-Änderung an cn=config schicken', falsch: ['/etc/ldap/slapd.d/cn=config.ldif im Editor ändern und slapd neu starten', 'loglevel in /etc/ldap/ldap.conf eintragen'], erklaerung: 'Die Dateien in slapd.d sind generiert, ihre Prüfsummen stimmen nach einer Handänderung nicht mehr. ldap.conf ist die Client-Konfiguration.' },
+  { frage: 'Wer darf auf einem frischen Debian cn=config lesen?', richtig: 'root über ldapi:/// mit SASL EXTERNAL', falsch: ['Jeder, der den rootdn der Datenbank und dessen Passwort kennt', 'Jeder anonyme Client über ldap://'], erklaerung: 'Der rootdn der mdb-Datenbank gilt nur für die Daten.' },
+]} />
+
+## Schema, OIDs und Objektklassen
+
+<Karte nr={2} titel="Was ein Eintrag haben darf">
+Das **Schema** legt fest, welche Attributtypen und Objektklassen es gibt. Debian lädt core, cosine, nis und inetorgperson, weitere liegen in /etc/ldap/schema als .schema (alte Form) und .ldif (für ldapadd in cn=schema,cn=config).
+
+```
+olcObjectClasses: ( 1.3.6.1.1.1.2.0 NAME 'posixAccount'
+  DESC 'Abstraction of an account with POSIX attributes'
+  SUP top AUXILIARY
+  MUST ( cn $ uid $ uidNumber $ gidNumber $ homeDirectory )
+  MAY ( userPassword $ loginShell $ gecos $ description ) )
+```
+
+- Die **OID** (Object Identifier) ist eine weltweit eindeutige, hierarchische Nummer. 1.3.6.1.1.1 gehört zu RFC 2307 (NIS-Schema), 2.5.4 und 2.5.6 zu X.500. Wer eigene Attribute definiert, beantragt eine Nummer unter 1.3.6.1.4.1 (Private Enterprise Number) bei der IANA.
+- **MUST** sind Pflichtattribute, **MAY** erlaubte. Fehlt ein MUST, meldet der Server Object class violation.
+- **STRUCTURAL**: Jeder Eintrag hat genau eine strukturelle Kette (inetOrgPerson, organizationalUnit, posixGroup). **AUXILIARY** ergänzt Attribute (posixAccount, shadowAccount). **ABSTRACT** dient nur als Basis (top).
+- Attributtypen nennen Syntax (Text, Zahl, …) und Vergleichsregeln (EQUALITY caseIgnoreMatch, SUBSTR …). Ohne passende Regel lässt sich nach einem Attribut nicht suchen.
+
+Ein unbekanntes Attribut lehnt der Server mit **Undefined attribute type (17)** ab, einen falschen Wert mit **Invalid syntax (21)**.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Begriffe" aufgabe="Ordne jedem Begriff seine Bedeutung zu." paare={[
+  { links: 'OID', rechts: 'weltweit eindeutige Nummer eines Schemaelements' },
+  { links: 'MUST', rechts: 'Pflichtattribute einer Objektklasse' },
+  { links: 'AUXILIARY', rechts: 'Objektklasse, die einem Eintrag zusätzliche Attribute erlaubt' },
+  { links: 'olcSuffix', rechts: 'Wurzel des Teilbaums einer Datenbank' },
+  { links: 'olcRootDN', rechts: 'Administrator, für den keine ACLs gelten' },
+  { links: 'olcDbDirectory', rechts: 'Verzeichnis mit den Datenbankdateien' },
+]} extra={['Port, auf dem slapd lauscht']} />
+
+## Daten anlegen, sichern, zurückspielen
+
+<Karte nr={3} titel="ldapadd, slappasswd, slapcat, slapadd">
+Einen Baum legt man mit LDIF über den laufenden Server an, als rootdn:
+
+```
+dn: ou=people,dc=lab,dc=example,dc=org
+objectClass: organizationalUnit
+ou: people
+```
+
+Das Passwort des rootdn steht als **olcRootPW** in `olcDatabase={1}mdb`. Einen Hash dafür erzeugt **slappasswd** (Standard `{SSHA}`, gesalzenes SHA-1):
+
+```
+$ slappasswd -s Verzeichnis2026
+{SSHA}…
+```
+
+Den Hash setzt man mit ldapmodify (changetype modify, replace: olcRootPW). Der rootdn umgeht alle ACLs und muss gar nicht als Eintrag im Baum existieren.
+
+Für Sicherung und Massenimport gibt es Werkzeuge, die direkt auf die Datenbankdateien zugreifen, ohne LDAP-Protokoll:
+
+| Werkzeug | Zweck |
+|---|---|
+| **slapcat** | Datenbank als LDIF ausgeben, `-n 0` ist cn=config, `-n 1` die erste Datenbank, `-l DATEI` schreibt in eine Datei. Läuft auch bei laufendem slapd. |
+| **slapadd** | LDIF direkt einspielen, schnell auch für große Mengen. **slapd muss angehalten sein.** |
+| **slapindex** | Indizes neu aufbauen, ebenfalls bei angehaltenem slapd |
+| **slaptest** | Konfiguration prüfen, auch slapd.conf nach slapd.d umwandeln |
+
+Die Falle: slapadd und slapindex als root legen Dateien an, die root gehören. slapd läuft aber als openldap und startet dann nicht (`Permission denied (13)` im Journal). Deshalb danach immer `chown -R openldap:openldap /var/lib/ldap`. Eine Sicherung besteht aus beiden Teilen: `slapcat -n 0` für die Konfiguration und `slapcat -n 1` für die Daten.
+</Karte>
+
+<Merke>slapd liest cn=config aus /etc/ldap/slapd.d, geändert wird nur per ldapmodify -Y EXTERNAL -H ldapi:///. Das Schema bestimmt Objektklassen mit OID, MUST und MAY. slappasswd erzeugt den Hash für olcRootPW. slapcat sichert, slapadd und slapindex nur bei angehaltenem slapd, danach chown -R openldap:openldap /var/lib/ldap.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Werkzeuge" fragen={[
+  { frage: 'Nach slapadd als root startet slapd nicht, im Journal steht „Permission denied (13)“. Was hilft?', richtig: 'chown -R openldap:openldap /var/lib/ldap', falsch: ['slapindex ausführen, damit die Indizes passen', 'olcRootPW neu setzen, weil slapadd es überschrieben hat'], erklaerung: 'slapadd hat die Dateien als root angelegt, slapd läuft als openldap.' },
+  { frage: 'Welche Objektklasse im Schema ist AUXILIARY und ergänzt einen inetOrgPerson-Eintrag um Unix-Kontodaten?', richtig: 'posixAccount', falsch: ['organizationalUnit', 'posixGroup'], erklaerung: 'posixGroup ist strukturell und steht für sich, organizationalUnit ebenfalls.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Sichern und Zurückspielen" aufgabe="Ergänze die Befehle."
+  code={`$ sudo ___ -n 0 -l /root/config.ldif
+$ sudo slapcat -n ___ -l /root/daten.ldif
+$ sudo systemctl ___ slapd
+$ sudo ___ -n 1 -l /root/daten.ldif
+$ sudo chown -R ___ /var/lib/ldap
+$ sudo systemctl start slapd`}
+  luecken={[
+    { loesungen: ['slapcat'] },
+    { loesungen: ['1'] },
+    { loesungen: ['stop'] },
+    { loesungen: ['slapadd'] },
+    { loesungen: ['openldap:openldap', 'openldap:', 'openldap'] },
+  ]} />
+
+<Terminal id="server" titel="Terminal: Der neue Verzeichnisserver" welt={{ clients: { slapd: true } }} aufgaben={[
+  { text: 'Frag den Server anonym, welche Teilbäume er verwaltet (Root DSE: leere Basis, Bereich base).', befehl: '^ldapsearch .*-x.*-s base|^ldapsearch .*-s base.*-x', frage: 'Welchen namingContext nennt er?', antwort: ['dc=lab,dc=example,dc=org'] },
+  { text: 'Lies als root über den lokalen Socket die Einträge unter cn=config.', befehl: '^ldapsearch .*-Y EXTERNAL.*ldapi.*cn=config', frage: 'Wie heißt der Eintrag der Datenbank mit den Daten?', antwort: ['olcDatabase={1}mdb,cn=config', 'olcDatabase={1}mdb', '{1}mdb', 'mdb'] },
+  { text: 'Such im Schema die Objektklasse posixAccount.', befehl: '^ldapsearch .*-Y EXTERNAL.*cn=schema', frage: 'Welche OID hat posixAccount?', antwort: ['1.3.6.1.1.1.2.0'] },
+  { text: 'Bau den Baum auf (rootdn cn=admin,dc=lab,dc=example,dc=org, Passwort geheim): ou=people und ou=groups, darin die Gruppe lager (gidNumber 5000) und Tom Krause als uid=tom mit uidNumber 5001, gidNumber 5000, /home/tom und Passwort Lager2026.', zustand: 'ldap:werkstatt:ou=people,dc=lab,dc=example,dc=org && ldap:werkstatt:cn=lager,ou=groups,dc=lab,dc=example,dc=org~^gidNumber: 5000 && ldap:werkstatt:uid=tom,ou=people,dc=lab,dc=example,dc=org~^uidNumber: 5001 && ldapbind:werkstatt:uid=tom,ou=people,dc=lab,dc=example,dc=org/Lager2026' },
+  { text: 'Ersetz das vorläufige Administratorpasswort durch Verzeichnis2026. Im Verzeichnis soll nur ein Hash stehen.', zustand: 'ldapbind:werkstatt:cn=admin,dc=lab,dc=example,dc=org/Verzeichnis2026' },
+  { text: 'Sichere Konfiguration und Daten mit slapcat nach /root/ldap-config.ldif und /root/ldap-daten.ldif.', zustand: 'datei:/root/ldap-config.ldif~^dn: cn=config && datei:/root/ldap-daten.ldif~^dn: uid=tom' },
+]} />
+
+<Labor id="labor" titel="Labor: slapd in einer VM"
+  aufgabe="Installiere slapd und ldap-utils in einer Debian-VM, lass dir den Root DSE und die Datenbanken in cn=config zeigen. Füge die Ausgabe ein."
+  befehl={"sudo apt install -y slapd ldap-utils\nldapsearch -x -LLL -H ldap://localhost -s base -b '' namingContexts\nsudo ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b cn=config '(olcDatabase=*)' olcDatabase olcSuffix"}
+  muster={["namingContexts:", "olcDatabase: \\{1\\}mdb"]}
+  erfolg="Der Root DSE nennt das Suffix, cn=config zeigt die mdb-Datenbank." />
+
+<Hinweis titel="Prüfungstipp">
+210.4 (Gewicht 4) nennt slapd, slapd-config, LDIF, slapadd, slapcat, slapindex, /var/lib/ldap und loglevel, dazu ACLs, DNs, changetype, Schemata, Whitepages und OIDs. Merk dir, welche Werkzeuge über das Protokoll arbeiten (ldap*) und welche direkt auf die Dateien (slap*), und dass slapadd und slapindex einen angehaltenen slapd brauchen.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welche Aussage über slapcat stimmt?', richtig: 'Es liest die Datenbankdateien direkt und darf auch bei laufendem slapd sichern', falsch: ['Es verbindet sich wie ldapsearch über Port 389 mit dem Server', 'Es funktioniert nur, wenn slapd angehalten ist'], erklaerung: 'slapadd und slapindex brauchen den angehaltenen Server, slapcat nicht.' },
+  { frage: 'Unter welchem Zweig vergibt die IANA Nummern für eigene Schemaerweiterungen von Firmen?', richtig: '1.3.6.1.4.1 (Private Enterprise Numbers)', falsch: ['2.5.4 (X.500-Attributtypen)', '1.3.6.1.1.1 (RFC 2307)'], erklaerung: 'Darunter bekommt jede Organisation einen eigenen Zweig.' },
+  { frage: 'Welche Option von slapcat gibt die Konfiguration statt der Daten aus?', richtig: '-n 0', falsch: ['-n 1', '-b cn=admin'], erklaerung: 'Datenbank 0 ist cn=config, 1 die erste Datendatenbank.' },
+]} />

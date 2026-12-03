@@ -1,0 +1,187 @@
+---
+id: l2-11-7
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: acl
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "ACL"
+    v: "olcAccess: {N}to WAS by WER RECHT [by …] · WAS: * | attrs=userPassword | dn.base=… | dn.subtree=… | filter=(…) · WER: self | users | anonymous | * | dn=… | group=… · Rechte: none < disclose < auth < compare < search < read < write < manage"
+  - t: "Logging"
+    v: "olcLogLevel in cn=config: none, stats, acl, config, filter, any · Meldungen an syslog local4 bzw. ins Journal (journalctl -u slapd) · slapd -d STUFE im Vordergrund"
+  - t: "Index"
+    v: "olcDbIndex: ATTR eq|pres|sub|approx · nach Änderung slapindex (slapd angehalten), danach chown -R openldap:openldap /var/lib/ldap · Meldung ohne Index: not indexed"
+  - t: "Whitepages"
+    v: "Telefonbuch aus LDAP: inetOrgPerson mit cn, mail, telephoneNumber · anonym lesen, nur eigene Einträge schreiben · Mailprogramme fragen per ldap:// das Adressbuch"
+karten:
+  - f: "In welchem Attribut stehen die ACLs einer Datenbank in cn=config?"
+    a: ["olcAccess"]
+  - f: "Welches Recht braucht anonymous auf userPassword, damit Anmeldungen funktionieren?"
+    a: ["auth"]
+  - f: "Welche ACL-Regel gilt, wenn mehrere to-Klauseln passen?"
+    a: ["die erste", "die erste passende"]
+  - f: "Welche Loglevel-Einstellung protokolliert Verbindungen, Anmeldungen und Suchen?"
+    a: ["stats"]
+  - f: "Welches Werkzeug baut Indizes nach einer Änderung an olcDbIndex neu?"
+    a: ["slapindex"]
+  - f: "Was ist ein Whitepages-Verzeichnis?"
+    a: ["Telefonbuch", "Adressbuch", "Mitarbeiterverzeichnis"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Die Daten von srv1 sind auf werkstatt angekommen. Ab jetzt soll das Verzeichnis auch das Telefonbuch der Werkstatt sein: Die Mailprogramme schlagen Namen und Adressen nach, Telefonnummern sollen aber nur Angemeldete sehen, und jeder pflegt seine eigene Nummer selbst. Außerdem beschwert sich Anna, dass die Suche nach Mailadressen langsam ist, und Lena möchte sehen, wer wann was sucht. **Deine Mission: Schreib die Zugriffsregeln für das Telefonbuch, schalte das Protokoll ein und leg einen Index für mail an.** Lernziel 210.4.
+
+## Zugriffsregeln
+
+<Karte nr={1} titel="olcAccess: to WAS by WER RECHT">
+Wer was im Verzeichnis lesen oder schreiben darf, steht in **olcAccess** der Datenbank (in slapd.conf hieß das `access to`). Debian setzt bei der Installation:
+
+```
+olcAccess: {0}to attrs=userPassword by self write by anonymous auth by * none
+olcAccess: {1}to attrs=shadowLastChange by self write by * read
+olcAccess: {2}to * by * read
+```
+
+Jede Regel nennt **was** sie schützt und dann eine Liste von **by WER RECHT**:
+
+| WAS | Bedeutung |
+|---|---|
+| `*` | alles |
+| `attrs=telephoneNumber,mail` | diese Attribute |
+| `dn.base="ou=people,dc=…"` / `dn.one=` / `dn.subtree=` | genau dieser Eintrag, seine Kinder, der ganze Teilbaum |
+| `filter=(objectClass=posixAccount)` | Einträge, auf die der Filter passt |
+
+| WER | Bedeutung |
+|---|---|
+| `self` | der Eintrag selbst, also wer sich als dieser DN angemeldet hat |
+| `users` | alle Angemeldeten |
+| `anonymous` | alle Nichtangemeldeten |
+| `*` | jeder |
+| `dn.exact="…"`, `group="cn=…"` | ein bestimmter DN, Mitglieder einer Gruppe |
+
+Rechte steigen auf und schließen die kleineren ein: **none** < disclose < **auth** (nur zum Anmelden benutzen) < compare < **search** < **read** < **write** < **manage**.
+
+Ausgewertet wird so: Die **erste** Regel, deren WAS passt, gilt. Darin zählt die **erste** passende by-Klausel. Passt keine, gilt `by * none`. Darum stehen spezielle Regeln vor allgemeinen: Eine Regel `to * by * read` an Position `{0}` würde jede spätere Regel wirkungslos machen. Der **rootdn** unterliegt keinen ACLs. Mit `add: olcAccess` und einem Wert `{2}to …` fügt ldapmodify eine Regel an Position 2 ein, die folgenden rücken nach.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Auswertung" fragen={[
+  { frage: 'Regeln: {0}to * by * read, {1}to attrs=telephoneNumber by users read by * none. Was sieht ein anonymer Client von telephoneNumber?', richtig: 'Er kann es lesen, weil schon {0} passt', falsch: ['Nichts, weil {1} genauer ist und gewinnt', 'Er kann danach suchen, aber den Wert nicht lesen'], erklaerung: 'Die erste passende to-Klausel gilt, nicht die genaueste.' },
+  { frage: 'Warum braucht anonymous das Recht auth auf userPassword?', richtig: 'Beim Anmelden ist der Client noch anonym und muss das Passwort prüfen lassen', falsch: ['Damit anonyme Clients ihr Passwort ändern können', 'Damit ldapsearch -x ohne -D Passwörter anzeigt'], erklaerung: 'auth erlaubt nur den Vergleich beim Bind, kein Lesen.' },
+]} />
+
+<Zuordnung id="zuordnung" titel="Zuordnung: ACL-Bausteine" aufgabe="Ordne jedem Baustein seine Bedeutung zu." paare={[
+  { links: 'self', rechts: 'der angemeldete Benutzer an seinem eigenen Eintrag' },
+  { links: 'users', rechts: 'alle angemeldeten Benutzer' },
+  { links: 'anonymous', rechts: 'alle, die sich nicht angemeldet haben' },
+  { links: 'auth', rechts: 'darf nur zur Anmeldung verwendet werden' },
+  { links: 'dn.subtree=', rechts: 'Eintrag mit allem darunter' },
+  { links: 'manage', rechts: 'höchstes Recht, auch Verwaltung' },
+]} extra={['Regel gilt nur für den rootdn']} />
+
+## Protokoll und Index
+
+<Karte nr={2} titel="olcLogLevel">
+slapd protokolliert über syslog mit der Facility **local4**, auf systemd-Systemen also im Journal (`journalctl -u slapd`). Wie viel, bestimmt **olcLogLevel** in cn=config (in slapd.conf: `loglevel`). Debian setzt `none`, dann erscheinen nur Start, Stopp und schwere Fehler.
+
+| Stufe | Inhalt |
+|---|---|
+| `none` | nur Wichtiges |
+| `stats` (256) | Verbindungen, Anmeldungen, Suchen mit Filter, Ergebnisse |
+| `acl` (128) | Auswertung der Zugriffsregeln |
+| `config` (64) | Lesen der Konfiguration |
+| `filter`, `trace`, `any` | Fehlersuche, sehr viel |
+
+Mehrere Stufen stehen durch Leerzeichen getrennt (`olcLogLevel: stats acl`) oder als Summe der Zahlen. Mit stats sieht eine Suche so aus:
+
+```
+slapd[4012]: conn=1001 op=0 BIND dn="uid=tom,ou=people,dc=lab,dc=example,dc=org" method=128
+slapd[4012]: conn=1001 op=1 SRCH base="dc=lab,dc=example,dc=org" scope=2 deref=0 filter="(mail=anna*)"
+```
+
+Zur Fehlersuche startet man slapd auch im Vordergrund: `slapd -d stats -u openldap -g openldap -h ldap:///`.
+</Karte>
+
+<Karte nr={3} titel="olcDbIndex und slapindex">
+Ohne Index liest slapd bei jeder Suche alle Einträge. Indizes stehen als **olcDbIndex** in der Datenbank:
+
+```
+olcDbIndex: objectClass eq
+olcDbIndex: cn,uid eq
+olcDbIndex: mail eq,sub
+```
+
+| Art | Für Filter wie |
+|---|---|
+| `eq` | (mail=anna@lab.example.org) |
+| `pres` | (mail=*) |
+| `sub` | (mail=anna*) |
+| `approx` | (cn~=Anna) |
+
+Fehlt ein Index für ein gesuchtes Attribut, steht im Log `<= mdb_equality_candidates: (mail) not indexed`. Ein neuer Index gilt sofort für neue Einträge. Für vorhandene baut **slapindex** ihn auf, bei angehaltenem slapd und mit derselben Falle wie slapadd: danach `chown -R openldap:openldap /var/lib/ldap`. Neuere OpenLDAP-Versionen bauen einen per cn=config hinzugefügten Index auch im laufenden Betrieb, slapindex gehört trotzdem zum Prüfungsstoff.
+
+Ein **Whitepages**-Verzeichnis ist ein Telefonbuch: Personen mit cn, mail und telephoneNumber, die Mailprogramme wie Thunderbird als LDAP-Adressbuch abfragen. Typisch sind lesende Zugriffe für alle und schreibende nur am eigenen Eintrag.
+</Karte>
+
+<Merke>olcAccess: to WAS by WER RECHT. Die erste passende to-Klausel gilt, darin die erste passende by-Klausel, sonst none. anonymous braucht auth auf userPassword. olcLogLevel stats zeigt Anmeldungen und Suchen im Journal. olcDbIndex mit eq, pres, sub, approx, danach slapindex und chown.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Log und Index" fragen={[
+  { frage: 'Im Journal von slapd steht „(mail) not indexed“. Was fehlt?', richtig: 'Ein Eintrag olcDbIndex für mail', falsch: ['Die Objektklasse inetOrgPerson im Schema', 'Das Recht search auf mail für anonymous'], erklaerung: 'Die Suche funktioniert, aber langsam.' },
+  { frage: 'Welche Indexart beschleunigt den Filter (cn=Tom*)?', richtig: 'sub', falsch: ['eq', 'pres'], erklaerung: 'Teilstrings brauchen einen Substring-Index.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Telefonbuch und Protokoll" aufgabe="Ergänze die Änderungen an cn=config."
+  code={`dn: olcDatabase={1}mdb,cn=config
+changetype: modify
+add: olcAccess
+olcAccess: {2}to ___=telephoneNumber by ___ write by ___ read by * none
+
+dn: cn=config
+changetype: modify
+replace: ___
+olcLogLevel: ___`}
+  luecken={[
+    { loesungen: ['attrs'] },
+    { loesungen: ['self'] },
+    { loesungen: ['users'] },
+    { loesungen: ['olcLogLevel'] },
+    { loesungen: ['stats'] },
+  ]} />
+
+<Terminal id="acl" titel="Terminal: Telefonbuch auf werkstatt" welt={{ clients: { slapd: 'gefuellt' } }} aufgaben={[
+  { text: 'Lies die Zugriffsregeln der Datenbank olcDatabase={1}mdb.', befehl: '^ldapsearch .*-Y EXTERNAL.*olcAccess|^ldapsearch .*-Y EXTERNAL.*mdb', frage: 'Welches Recht hat anonymous auf userPassword?', antwort: ['auth'] },
+  { text: 'Telefonnummern: Jeder darf seine eigene ändern, angemeldete Benutzer dürfen alle lesen, anonym sieht man sie nicht. Die übrigen Regeln sollen weiter gelten.', zustand: 'ldapacl:werkstatt:uid=tom,ou=people,dc=lab,dc=example,dc=org:telephonenumber:anonym=none && ldapacl:werkstatt:uid=tom,ou=people,dc=lab,dc=example,dc=org:telephonenumber:uid=tom,ou=people,dc=lab,dc=example,dc=org=write && ldapacl:werkstatt:uid=tom,ou=people,dc=lab,dc=example,dc=org:telephonenumber:uid=sabine,ou=people,dc=lab,dc=example,dc=org=read && ldapacl:werkstatt:uid=tom,ou=people,dc=lab,dc=example,dc=org:userpassword:anonym=auth && ldapacl:werkstatt:uid=tom,ou=people,dc=lab,dc=example,dc=org:mail:anonym=read' },
+  { text: 'Prüf als Tom (Passwort Lager2026), ob du Sabines Telefonnummer siehst.', befehl: '^ldapsearch .*-D uid=tom,ou=people,dc=lab,dc=example,dc=org.*', frage: 'Wie lautet Sabines Nummer?', antwort: ['+49 30 1234-22', '+4930123422', '1234-22'] },
+  { text: 'Schalte das Protokoll für Verbindungen, Anmeldungen und Suchen ein.', zustand: 'slapd:loglevel~stats' },
+  { text: 'Such nach einem Eintrag und schau dir danach das Protokoll an.', befehl: '^journalctl .*slapd', frage: 'Mit welchem Wort ist eine Suchoperation in den Zeilen gekennzeichnet?', antwort: ['SRCH'] },
+  { text: 'Leg einen Index für mail an, der Gleichheit und Teilstrings abdeckt.', zustand: 'slapd:index~^mail eq,sub$|^mail sub,eq$' },
+  { text: 'Halte slapd an und bau die Indizes mit slapindex neu auf.', befehl: '^slapindex', zustand: 'nicht:slapd:laeuft' },
+  { text: 'Sorg dafür, dass slapd wieder läuft.', zustand: 'slapd:laeuft && besitzer:/var/lib/ldap/data.mdb=openldap' },
+]} />
+
+<Labor id="labor" titel="Labor: Loglevel in einer VM"
+  aufgabe="Setz in einer VM mit slapd olcLogLevel auf stats, führ eine Suche aus und zeig das Journal. Füge die Ausgabe ein."
+  befehl={"printf 'dn: cn=config\\nchangetype: modify\\nreplace: olcLogLevel\\nolcLogLevel: stats\\n' | sudo ldapmodify -Q -Y EXTERNAL -H ldapi:///\nldapsearch -x -LLL -H ldap://localhost -b '' -s base namingContexts\nsudo journalctl -u slapd -n 5 --no-pager"}
+  muster={["modifying entry \"cn=config\"", "SRCH base"]}
+  erfolg="Nach der Änderung zeigt das Journal die Suche mit Basis und Filter." />
+
+<Hinweis titel="Prüfungstipp">
+Zu 210.4 gehören ACLs, loglevel und slapindex. Übe, eine Regelliste von oben nach unten auszuwerten, und merk dir die Reihenfolge der Rechte, die Bedeutung von self, users und anonymous und dass anonymous auth auf userPassword braucht.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welche Regel lässt nur Mitglieder von cn=admins,ou=groups,dc=lab,dc=example,dc=org den Teilbaum ou=people schreiben?', richtig: 'to dn.subtree="ou=people,dc=lab,dc=example,dc=org" by group="cn=admins,ou=groups,dc=lab,dc=example,dc=org" write by * read', falsch: ['to group=admins by dn.subtree="ou=people" write', 'to * by users write by anonymous read'], erklaerung: 'Erst WAS (to …), dann WER (by …) mit Recht.' },
+  { frage: 'Über welche syslog-Facility protokolliert slapd?', richtig: 'local4', falsch: ['daemon', 'auth'], erklaerung: 'In rsyslog-Konfigurationen findet man dafür local4.* /var/log/slapd.log.' },
+  { frage: 'Welche Rechtestufe liegt zwischen auth und search?', richtig: 'compare', falsch: ['read', 'disclose'], erklaerung: 'none, disclose, auth, compare, search, read, write, manage.' },
+]} />

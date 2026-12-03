@@ -1,0 +1,145 @@
+{
+ "name": "dhcpd und radvd: Rückgabecodes der Konfigurationsprüfung",
+ "version": "echo $(dhcpd --version 2>&1) $(radvd --version 2>&1 | head -1) $(dpkg-query -W -f='${Package}=${Version} ' isc-dhcp-server radvd slapd 2>/dev/null || rpm -q --qf '%{NAME}=%{VERSION}-%{RELEASE} ' dhcp-server radvd)",
+ "welt": {
+  "clients": {
+   "dhcp": true,
+   "radvd": true
+  }
+ },
+ "vorbereitung": [],
+ "faelle": [
+  {
+   "name": "dhcpd: einfaches Netz",
+   "dateien": {
+    "/tmp/lth-dhcpd.conf": {
+     "inhalt": "subnet 10.9.0.0 netmask 255.255.255.0 {\n  range 10.9.0.100 10.9.0.150;\n  option routers 10.9.0.1;\n}\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "dhcpd -t -cf /tmp/lth-dhcpd.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "dhcpd: fehlendes Semikolon",
+   "dateien": {
+    "/tmp/lth-dhcpd.conf": {
+     "inhalt": "subnet 10.9.0.0 netmask 255.255.255.0 {\n  range 10.9.0.100 10.9.0.150\n  option routers 10.9.0.1;\n}\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "dhcpd -t -cf /tmp/lth-dhcpd.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "dhcpd: range außerhalb",
+   "dateien": {
+    "/tmp/lth-dhcpd.conf": {
+     "inhalt": "subnet 10.9.0.0 netmask 255.255.255.0 {\n  range 10.8.0.100 10.8.0.150;\n}\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "dhcpd -t -cf /tmp/lth-dhcpd.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "dhcpd: global ohne Semikolon",
+   "dateien": {
+    "/tmp/lth-dhcpd.conf": {
+     "inhalt": "default-lease-time 600\nmax-lease-time 7200;\nsubnet 10.9.0.0 netmask 255.255.255.0 { }\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "dhcpd -t -cf /tmp/lth-dhcpd.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "dhcpd: host mit fester Adresse",
+   "dateien": {
+    "/tmp/lth-dhcpd.conf": {
+     "inhalt": "subnet 10.9.0.0 netmask 255.255.255.0 {\n  range 10.9.0.100 10.9.0.150;\n}\nhost laser {\n  hardware ethernet 52:54:00:1a:2b:40;\n  fixed-address 10.9.0.40;\n}\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "dhcpd -t -cf /tmp/lth-dhcpd.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "dhcpd: host im subnet",
+   "dateien": {
+    "/tmp/lth-dhcpd.conf": {
+     "inhalt": "subnet 10.9.0.0 netmask 255.255.255.0 {\n  range 10.9.0.100 10.9.0.150;\n  host laser { hardware ethernet 52:54:00:1a:2b:40; fixed-address 10.9.0.40; }\n}\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "dhcpd -t -cf /tmp/lth-dhcpd.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "dhcpd: fehlende Klammer",
+   "dateien": {
+    "/tmp/lth-dhcpd.conf": {
+     "inhalt": "subnet 10.9.0.0 netmask 255.255.255.0 {\n  range 10.9.0.100 10.9.0.150;\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "dhcpd -t -cf /tmp/lth-dhcpd.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "dhcpd: unbekannte Option",
+   "dateien": {
+    "/tmp/lth-dhcpd.conf": {
+     "inhalt": "option dhcp.router 10.9.0.1;\nsubnet 10.9.0.0 netmask 255.255.255.0 { }\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "dhcpd -t -cf /tmp/lth-dhcpd.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "dhcpd: Optionen und Domäne",
+   "dateien": {
+    "/tmp/lth-dhcpd.conf": {
+     "inhalt": "option domain-name \"lab.example.org\";\noption domain-name-servers 10.9.0.23;\nauthoritative;\nsubnet 10.9.0.0 netmask 255.255.255.0 {\n  range 10.9.0.100 10.9.0.150;\n}\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "dhcpd -t -cf /tmp/lth-dhcpd.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "radvd: gültig",
+   "dateien": {
+    "/tmp/lth-radvd.conf": {
+     "inhalt": "interface lo {\n  AdvSendAdvert on;\n  prefix 2001:db8:9::/64 {\n    AdvOnLink on;\n    AdvAutonomous on;\n  };\n  RDNSS 2001:db8:9::23 { };\n};\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "radvd --configtest -C /tmp/lth-radvd.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "radvd: fehlendes Semikolon",
+   "dateien": {
+    "/tmp/lth-radvd.conf": {
+     "inhalt": "interface lo {\n  AdvSendAdvert on\n};\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "radvd --configtest -C /tmp/lth-radvd.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "radvd: Klammer ohne Semikolon",
+   "dateien": {
+    "/tmp/lth-radvd.conf": {
+     "inhalt": "interface lo {\n  AdvSendAdvert on;\n  prefix 2001:db8:9::/64 { }\n};\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "radvd --configtest -C /tmp/lth-radvd.conf",
+   "aufraeumen": []
+  }
+ ]
+}

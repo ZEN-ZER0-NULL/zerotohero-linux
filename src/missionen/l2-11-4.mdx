@@ -1,0 +1,183 @@
+---
+id: l2-11-4
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: sssd
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Passwortqualität"
+    v: "Debian: libpam-pwquality · password requisite pam_pwquality.so retry=3 · /etc/security/pwquality.conf: minlen, dcredit, ucredit, lcredit, ocredit (negativ = Mindestzahl), difok · Vorgänger pam_cracklib"
+  - t: "NSS"
+    v: "/etc/nsswitch.conf · passwd: files systemd sss · group: files systemd sss · getent passwd tom · id tom"
+  - t: "SSSD"
+    v: "Pakete sssd, libnss-sss, libpam-sss · /etc/sssd/sssd.conf root:root 0600 · [sssd] services = nss, pam · domains = lab · [domain/lab] id_provider = ldap · auth_provider = ldap · ldap_uri · ldap_search_base · ldap_id_use_start_tls = true · ldap_tls_cacert"
+  - t: "Prüfen"
+    v: "systemctl status sssd · journalctl -u sssd · sssctl domain-status lab · sss_cache -E · pamtester login tom authenticate"
+karten:
+  - f: "Welches Modul prüft neue Passwörter auf Länge und Zeichenklassen?"
+    a: ["pam_pwquality", "pam_pwquality.so", "pam_cracklib"]
+  - f: "Was bedeutet dcredit=-1 in pwquality.conf?"
+    a: ["mindestens eine Ziffer", "mindestens 1 Ziffer"]
+  - f: "Welche Datei legt fest, woher getent passwd Benutzer holt?"
+    a: ["/etc/nsswitch.conf", "nsswitch.conf"]
+  - f: "Welche Rechte muss /etc/sssd/sssd.conf haben, damit sssd startet?"
+    a: ["0600", "600", "root:root 0600"]
+  - f: "Welches PAM-Modul fragt SSSD?"
+    a: ["pam_sss", "pam_sss.so"]
+  - f: "Welche sssd.conf-Option schaltet StartTLS für LDAP ein?"
+    a: ["ldap_id_use_start_tls = true", "ldap_id_use_start_tls"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Auf srv1 läuft seit letztem Jahr ein LDAP-Verzeichnis mit den Lagerleuten Tom und Sabine und dem Azubi Jonas. Bisher hat Lena für jeden auf jedem Rechner ein lokales Konto angelegt, und die Passwörter sind entsprechend schwach. Ab heute sollen sich die Lagerleute mit ihrem LDAP-Passwort an werkstatt anmelden, und lokale Passwörter müssen Mindestregeln erfüllen. **Deine Mission: Erzwinge die Passwortqualität mit pam_pwquality und binde werkstatt mit SSSD an das Verzeichnis auf srv1 an.** Lernziel 210.2.
+
+## Passwortqualität
+
+<Karte nr={1} titel="pam_pwquality und pam_cracklib">
+Neue Passwörter prüft ein Modul im Typ **password**, bevor pam_unix sie speichert. Auf aktuellen Systemen ist das **pam_pwquality**, Nachfolger von **pam_cracklib** mit denselben Optionen. Auf Debian bringt es das Paket libpam-pwquality mit, das die Zeile gleich in common-password einträgt:
+
+```
+password  requisite                    pam_pwquality.so retry=3
+password  [success=1 default=ignore]   pam_unix.so obscure use_authtok try_first_pass yescrypt
+```
+
+`use_authtok` sorgt dafür, dass pam_unix das schon geprüfte Passwort übernimmt, statt neu zu fragen. Die Regeln stehen als Argumente in der Zeile oder in **/etc/security/pwquality.conf**:
+
+| Option | Bedeutung |
+|---|---|
+| `minlen=10` | Mindestlänge (mit Bonuspunkten, siehe unten) |
+| `dcredit=-1` | mindestens eine Ziffer |
+| `ucredit=-1` | mindestens ein Großbuchstabe |
+| `lcredit`, `ocredit` | Kleinbuchstaben, Sonderzeichen |
+| `difok=5` | so viele Zeichen müssen sich vom alten Passwort unterscheiden |
+| `retry=3` | so oft darf man es erneut versuchen |
+| `enforce_for_root` | gilt auch, wenn root ein Passwort setzt |
+
+Negative Werte bei den *credit-Optionen sind Pflichtzahlen. Positive Werte sind Bonuspunkte: Jede Ziffer zählt dann bis zu diesem Wert als zusätzliches Zeichen bei minlen. Root bekommt ohne enforce_for_root nur eine Warnung. Ein abgelehntes Passwort meldet passwd etwa mit `Unsicheres Passwort: Das Passwort ist kürzer als 10 Zeichen`.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: pwquality" fragen={[
+  { frage: 'pwquality.conf enthält minlen = 10 und ucredit = -2. Was verlangt das?', richtig: 'Mindestens 10 Zeichen, darunter mindestens zwei Großbuchstaben', falsch: ['Höchstens 10 Zeichen und keine zwei Großbuchstaben hintereinander', 'Mindestens 10 Zeichen, Großbuchstaben zählen doppelt'], erklaerung: 'Negative credit-Werte sind Mindestzahlen.' },
+  { frage: 'Root setzt für Anna das Passwort abc. Was passiert ohne enforce_for_root?', richtig: 'passwd warnt, setzt das Passwort aber', falsch: ['passwd lehnt ab wie bei jedem Benutzer', 'pam_pwquality wird für root gar nicht aufgerufen und meldet nichts'], erklaerung: 'Für root ist die Prüfung nur ein Hinweis.' },
+]} />
+
+## Benutzer aus dem Verzeichnis
+
+<Karte nr={2} titel="NSS und PAM: zwei Fragen, zwei Wege">
+Damit Tom aus LDAP sich an werkstatt anmelden kann, muss das System zwei Dinge erfahren:
+
+1. **Wer ist tom?** UID, Gruppen, Heimatverzeichnis, Shell. Das beantwortet der **Name Service Switch**. In **/etc/nsswitch.conf** steht je Datenbank, welche Quellen in welcher Reihenfolge gefragt werden:
+
+```
+passwd:   files systemd sss
+group:    files systemd sss
+shadow:   files sss
+hosts:    files dns
+```
+
+`getent passwd tom` und `id tom` fragen genau so. Liefert files nichts, kommt die nächste Quelle dran.
+
+2. **Ist das Passwort richtig?** Das beantwortet PAM, über ein Modul, das das Verzeichnis fragt.
+
+Für beides gibt es heute einen Dienst: **SSSD** (System Security Services Daemon). Er spricht mit LDAP, Kerberos oder Active Directory, hält einen Cache (Anmeldung auch offline) und bedient NSS über **libnss_sss** und PAM über **pam_sss**. Die älteren Wege nss_ldap/pam_ldap und nslcd sind noch anzutreffen, die Lernziele nennen SSSD.
+
+Debian: `apt install sssd libnss-sss libpam-sss`. Die Pakete tragen `sss` in nsswitch.conf ein und rufen pam-auth-update auf, das pam_sss in die common-Dateien setzt. Red Hat: `authselect select sssd`.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Wer macht was" aufgabe="Ordne jedem Teil seine Aufgabe zu." paare={[
+  { links: '/etc/nsswitch.conf', rechts: 'Reihenfolge der Quellen für passwd, group und hosts' },
+  { links: 'pam_sss', rechts: 'prüft Passwörter über SSSD' },
+  { links: 'libnss_sss', rechts: 'liefert getent und id die Benutzer aus SSSD' },
+  { links: 'sssd.conf', rechts: 'Domänen, LDAP-Server und Suchbasis' },
+  { links: 'pam_pwquality', rechts: 'lehnt schwache neue Passwörter ab' },
+  { links: 'sss_cache -E', rechts: 'leert den Cache von SSSD' },
+]} extra={['prüft die Uhrzeit einer Anmeldung']} />
+
+<Karte nr={3} titel="sssd.conf">
+SSSD liest **/etc/sssd/sssd.conf**. Weil dort Bind-Passwörter stehen können, startet sssd nur, wenn die Datei **root gehört und Modus 0600** hat. Sonst steht im Journal `File ownership and permissions check failed. Expected root:root and 0600.`
+
+```
+[sssd]
+services = nss, pam
+domains = lab
+
+[domain/lab]
+id_provider = ldap
+auth_provider = ldap
+ldap_uri = ldap://srv1.lab.example.org
+ldap_search_base = dc=lab,dc=example,dc=org
+ldap_id_use_start_tls = true
+ldap_tls_cacert = /etc/ssl/certs/werkstatt-ca.pem
+cache_credentials = true
+```
+
+Ohne verschlüsselte Verbindung schickt SSSD keine Passwörter an LDAP: Die Benutzer erscheinen in getent, die Anmeldung scheitert aber, und im Journal steht `Insecure connection, please enable TLS for authentication`. `ldap_id_use_start_tls = true` schaltet StartTLS ein, `ldap_tls_cacert` nennt die CA, die das Serverzertifikat unterschrieben hat (`ldap_tls_reqcert = demand` ist Standard). Alternativ `ldap_uri = ldaps://…` auf Port 636.
+
+Nach Änderungen: `systemctl restart sssd`, veraltete Einträge leert `sss_cache -E`. `sssctl domain-status lab` zeigt, ob der Server erreichbar ist.
+</Karte>
+
+<Merke>pam_pwquality prüft neue Passwörter, Regeln in pwquality.conf, negative credits sind Pflicht. nsswitch.conf sagt, woher Benutzer kommen, PAM prüft das Passwort. SSSD bedient beides mit libnss_sss und pam_sss. sssd.conf muss root:root 0600 sein, Anmeldungen über LDAP brauchen TLS.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: SSSD" fragen={[
+  { frage: 'getent passwd tom zeigt Tom aus LDAP, die Anmeldung als tom scheitert aber immer. Im Journal von sssd steht „Insecure connection“. Was fehlt?', richtig: 'StartTLS oder ldaps in sssd.conf', falsch: ['Die Zeile passwd: sss in nsswitch.conf', 'Ein lokales Konto tom in /etc/passwd'], erklaerung: 'NSS funktioniert, sonst gäbe getent nichts aus. Passwörter schickt SSSD nur verschlüsselt.' },
+  { frage: 'sssd startet nicht. Im Journal steht „Expected root:root and 0600“. Welcher Befehl hilft?', richtig: 'chmod 600 /etc/sssd/sssd.conf', falsch: ['chmod 644 /etc/sssd/sssd.conf', 'chown sssd: /etc/sssd/sssd.conf'], erklaerung: 'Die Datei darf nur root lesen.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Anbindung an srv1" aufgabe="Ergänze nsswitch.conf und sssd.conf."
+  code={`# /etc/nsswitch.conf
+passwd:   files systemd ___
+
+# /etc/sssd/sssd.conf
+[sssd]
+services = nss, ___
+domains = lab
+
+[domain/lab]
+id_provider = ___
+ldap_uri = ldap://srv1.lab.example.org
+ldap_search_base = dc=lab,dc=example,dc=org
+ldap_id_use_start_tls = ___`}
+  luecken={[
+    { loesungen: ['sss'] },
+    { loesungen: ['pam'] },
+    { loesungen: ['ldap'] },
+    { loesungen: ['true'] },
+  ]} />
+
+<Terminal id="sssd" titel="Terminal: werkstatt an LDAP anbinden" welt={{ clients: { pam: true, ldap: true } }} aufgaben={[
+  { text: 'Installiere die Passwortprüfung für PAM.', zustand: 'paket:libpam-pwquality=an && datei:/etc/pam.d/common-password~pam_pwquality' },
+  { text: 'Neue Passwörter sollen mindestens 10 Zeichen und mindestens eine Ziffer haben. Trag das in pwquality.conf ein.', zustand: 'pwqual:lena:Sommer26=nein && pwqual:lena:Werkbankhalle=nein && pwqual:lena:Werkbank2026=ok && datei:/etc/security/pwquality.conf~^\\s*minlen' },
+  { text: 'Schau nach, woher das System Benutzerkonten holt.', befehl: '^(cat|grep|less|more) .*nsswitch\\.conf', frage: 'Welche Quelle fragt das System bei passwd zuerst?', antwort: ['files'] },
+  { text: 'Installiere SSSD mit den Modulen für NSS und PAM.', zustand: 'paket:sssd=an && paket:libnss-sss=an && paket:libpam-sss=an && datei:/etc/nsswitch.conf~^passwd:.*sss' },
+  { text: 'Richte die Domäne lab ein: Benutzer und Anmeldung aus ldap://srv1.lab.example.org, Basis dc=lab,dc=example,dc=org, Verbindung mit StartTLS und der CA /etc/ssl/certs/werkstatt-ca.pem. sssd soll laufen.', zustand: 'sssd:laeuft && sssd:tls && nss:passwd:tom && nss:group:lager' },
+  { text: 'Tom (Passwort Lager2026) soll sich an werkstatt anmelden können, lokale Konten wie max weiterhin auch. Prüf das mit pamtester.', zustand: 'pam(u=tom/Lager2026):login=ok && pam(u=max/passwort):login=ok && pam(u=tom/falsch):login=nein' },
+  { text: 'Lass dir Toms Kontodaten so anzeigen, wie das System sie sieht.', befehl: '^(getent passwd tom|id tom)$', frage: 'Welche UID hat tom?', antwort: ['5001'] },
+]} />
+
+<Labor id="labor" titel="Labor: pwquality in einer VM"
+  aufgabe="Installiere libpam-pwquality in einer Debian-VM, verlange 12 Zeichen und prüf ein kurzes Passwort mit pwscore. Füge die Ausgabe ein."
+  befehl={"sudo apt install -y libpam-pwquality libpwquality-tools\necho 'minlen = 12' | sudo tee -a /etc/security/pwquality.conf\necho Kurz2026 | pwscore\ngrep pwquality /etc/pam.d/common-password"}
+  muster={["pam_pwquality\\.so", "(kürzer|shorter)"]}
+  erfolg="pwscore lehnt das kurze Passwort ab, und common-password ruft pam_pwquality auf." />
+
+<Hinweis titel="Prüfungstipp">
+210.2 nennt pam_cracklib (heute pam_pwquality), pam_sss, sssd.conf und nsswitch.conf. Merk dir, was NSS und was PAM tut, die Pakete für SSSD, die Rechte von sssd.conf und die Bedeutung negativer credit-Werte.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welche Zeile in nsswitch.conf lässt das System Gruppen zuerst lokal und dann über SSSD suchen?', richtig: 'group: files sss', falsch: ['group: sss files', 'groups = files, sssd'], erklaerung: 'Die Reihenfolge der Quellen ist die Suchreihenfolge.' },
+  { frage: 'Welches Paket trägt auf Debian pam_sss in die common-Dateien ein?', richtig: 'libpam-sss über pam-auth-update', falsch: ['sssd-common über authselect', 'libnss-sss über nsswitch.conf'], erklaerung: 'authselect ist das Werkzeug von Red Hat.' },
+  { frage: 'Wozu dient use_authtok bei pam_unix im Typ password?', richtig: 'pam_unix übernimmt das neue Passwort, das ein Modul davor schon abgefragt und geprüft hat', falsch: ['pam_unix fragt das alte Passwort zweimal ab', 'pam_unix speichert das Passwort zusätzlich im Klartext'], erklaerung: 'So prüft pam_pwquality, und pam_unix speichert, ohne erneut zu fragen.' },
+]} />
