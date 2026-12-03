@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/spielbar-LPIC--1_komplett-a6e3a1?labelColor=2a2a2a" alt="Spielbar: LPIC-1 komplett">
-  <img src="https://img.shields.io/badge/im_Aufbau-LPIC--2_Akt_0_bis_12-f9e2af?labelColor=2a2a2a" alt="Im Aufbau: LPIC-2 Akt 0 bis 12">
+  <img src="https://img.shields.io/badge/Beta-LPIC--1_und_LPIC--2_komplett-a6e3a1?labelColor=2a2a2a" alt="Beta: LPIC-1 und LPIC-2 komplett">
+  <img src="https://img.shields.io/badge/geplant-LPIC--3_bis_M%C3%A4rz_2027-f9e2af?labelColor=2a2a2a" alt="Geplant: LPIC-3 bis März 2027">
   <img src="https://img.shields.io/badge/kostenlos-ohne_Anmeldung-cba6f7?labelColor=2a2a2a" alt="Kostenlos, ohne Anmeldung">
   <img src="https://img.shields.io/badge/Inhalte-CC_BY--SA_4.0-a0a0a0?labelColor=2a2a2a" alt="Inhalte: CC BY-SA 4.0">
   <img src="https://img.shields.io/badge/Code-MIT-a0a0a0?labelColor=2a2a2a" alt="Code: MIT">
@@ -26,9 +26,12 @@
 
 | Kampagne | Zertifikat | Prüfungen | Lernziele | Stand |
 | :---: | --- | --- | :---: | :---: |
-| 1 | LPIC-1 Linux Administrator | 101-500, 102-500 | v5.0 | komplett spielbar: Akt 0 bis 10, Generalproben 101 und 102 |
-| 2 | LPIC-2 Linux Engineer | 201-450, 202-450 | v4.5 | fertig: Akt 0 bis 13 spielbar (Topics 200 bis 212), Generalproben 201 und 202. Stoff, der im angekündigten Entwurf 5.0 entfällt oder umzieht, ist in den Missionen gekennzeichnet |
-| 3 | LPIC-3 Security | 303-300 | v3.0 | Lehrplan steht |
+| 1 | LPIC-1 Linux Administrator | 101-500, 102-500 | v5.0 | fertig, in der Betaphase: Akt 0 bis 10, Generalproben 101 und 102 |
+| 2 | LPIC-2 Linux Engineer | 201-450, 202-450 | v4.5 | fertig, in der Betaphase: Akt 0 bis 13 (Topics 200 bis 212), Generalproben 201 und 202. Stoff, der im angekündigten Entwurf 5.0 entfällt oder umzieht, ist in den Missionen gekennzeichnet |
+| 3 | LPIC-3 Security | 303-300 | v3.0 | geplant bis März 2027, Lehrplan steht |
+
+> [!IMPORTANT]
+> **Betaphase:** Kampagne 1 und 2 sind vollständig spielbar und werden jetzt getestet. Wenn dir ein Fehler, eine unklare Erklärung oder ein Simulator auffällt, der sich anders verhält als ein echtes System, [öffne ein Issue](https://github.com/ZEN-ZER0-NULL/zerotohero-linux/issues).
 
 Jede Prüfung hat 60 Fragen in 90 Minuten. Bestanden ist ab 500 auf einer Skala von 200 bis 800.
 
@@ -39,7 +42,7 @@ Jede Prüfung hat 60 Fragen in 90 Minuten. Bestanden ist ab 500 auf einer Skala 
 
 | Akt | Topic | Inhalt | Stand |
 | :---: | :---: | --- | :---: |
-| 0 | – | Das Ziel und die Lernmethode, dein Labor mit zwei VMs, Überleben im Terminal | ✅ |
+| 0 | – | Das Ziel und die Lernmethode, dein Labor mit zwei VMs (Schritt für Schritt für Windows, macOS und Linux: VirtualBox, Hyper-V, UTM, KVM, Debian 12 und AlmaLinux 9, Snapshots, Plan B in der Cloud), Überleben im Terminal | ✅ |
 | 1 | 101 | Hardware (lspci, lsusb, /proc, /sys, /dev, udev), Kernelmodule, Bootvorgang, Kernelparameter, dmesg und journalctl, Runlevel und Targets, Herunterfahren, Bosskampf, Probeprüfung | ✅ |
 | 2 | 102 | Partitionierung, GRUB, Shared Libraries, dpkg und apt, rpm, dnf und zypper, Linux als VM-Gast, Bosskampf, Probeprüfung | ✅ |
 | 3 | 103 | Shell und Variablen, Verlauf und man, Textfilter, Dateien und Platzhalter, find und Archive, Umleitungen und Pipes, Prozesse, Jobs, Prioritäten, reguläre Ausdrücke, vi im Simulator, Bosskampf, Probeprüfung | ✅ |
@@ -70,7 +73,11 @@ Jede Prüfung hat 60 Fragen in 90 Minuten. Bestanden ist ab 500 auf einer Skala 
 | 12 | 211 | Postfix mit main.cf und master.cf, postconf, mydestination, mynetworks und Relay-Regeln, SMTP-Dialog von Hand, Warteschlange mit mailq, postqueue und postsuper, Aliase, virtuelle Adressen mit postmap, Maildir, Größengrenzen, STARTTLS, Submission und Relayhost, Sieve mit fileinto, redirect, discard, vacation, sievec und sieve-test, procmail, Dovecot mit mail_location, TLS, doveconf und doveadm, IMAP-Dialog, Courier, LMTP-Übergabe mit Sieve, Bosskampf, Probeprüfung | ✅ |
 | 13 | 212 | Router mit ip_forward, MASQUERADE, SNAT, DNAT und REDIRECT, Paketfilter mit iptables und ip6tables, conntrack, LOG, iptables-save und iptables-restore, netfilter-persistent, private Adressbereiche, FTP aktiv und passiv, vsftpd mit anonymem Download, Upload und chroot, Pure-FTPd, sshd härten mit Schlüsseln, PermitRootLogin, AllowUsers und AllowGroups, SSH-Tunnel, nmap, nc, telnet, fail2ban, CERT, Bugtraq, OpenVAS, Snort, OpenVPN mit easy-rsa, Bosskampf, Generalprobe 202 | ✅ |
 
-✅ spielbar · 📝 Lehrplan steht, Missionen folgen
+✅ spielbar
+
+### Kampagne 3: LPIC-3 Security
+
+Geplant bis **März 2027**. Der Lehrplan steht: Kryptografie (331), Rechnersicherheit (332), Zugriffskontrolle (333), Netzwerksicherheit (334) und Bedrohungen (335), dazu eine Generalprobe 303. Die Labore laufen dort in echten VMs.
 
 ## So funktioniert der Kurs
 
@@ -107,7 +114,7 @@ Linux musst du nicht kennen. Was du mitbringen solltest, was die Prüfungen verl
 - Kurze englische Texte lesen. Die Prüfung 303 (LPIC-3 Security) gibt es nur auf Englisch und Japanisch.
 
 - Einen Computer, der zwei virtuelle Maschinen schafft (VirtualBox, UTM auf Macs mit Apple-Chip, virt-manager oder GNOME Boxes unter Linux).
-- Eine VM mit **Debian** und eine mit **AlmaLinux** oder **Rocky Linux**. Mission 0.2 führt durch die Einrichtung.
+- Eine VM mit **Debian 12** und eine mit **AlmaLinux 9** oder **Rocky Linux 9**. Mission 0.2 führt Schritt für Schritt durch die Einrichtung unter Windows, macOS (auch mit Apple-Chip) und Linux. Wer keinen passenden Rechner hat, findet dort einen Plan B in der Cloud.
 - Ab Kampagne 2: ein kleines virtuelles Netz aus drei VMs. Ab Kampagne 3: ein abgeschottetes Labornetz.
 
 ## Mitmachen
@@ -116,12 +123,13 @@ Fehler gefunden, eine Erklärung unverständlich oder Lust, eine Mission zu schr
 
 Am meisten hilft gerade:
 
+- [ ] **Betatests von Kampagne 1 und 2.** Missionen durchspielen und melden, wo etwas hakt.
 - [ ] **Feedback von Einsteigern.** Wo bist du hängen geblieben?
 - [ ] **Prüfungserfahrung.** Wer die Prüfung abgelegt hat: Welche Themen kamen stärker dran als gedacht? (Bitte keine Prüfungsfragen weitergeben, das verbieten die Regeln des LPI.)
 - [x] LPIC-1 komplett (Akt 0 bis 10, Generalproben 101 und 102)
 - [x] LPIC-2 Akt 0 bis 12 (Labor, Topics 200 bis 211, Generalprobe 201)
 - [x] LPIC-2 Akt 13 (Topic 212, Generalprobe 202)
-- [ ] LPIC-3 Security
+- [ ] LPIC-3 Security (geplant bis März 2027)
 - [ ] **Labor-Aufgaben testen** auf anderen Distributionen und mit anderen Virtualisierern.
 
 ## Entstehung
