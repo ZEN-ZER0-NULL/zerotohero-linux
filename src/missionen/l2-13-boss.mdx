@@ -1,0 +1,31 @@
+---
+id: l2-13-boss
+checks:
+  - id: montag
+spick:
+  - t: "Firewall"
+    v: "iptables -L INPUT -n -v --line-numbers · -D INPUT N · -I INPUT N · -A INPUT -p tcp --dport 21 -j ACCEPT · --dport 40000:40100 · -p udp --dport 1194 · netfilter-persistent save"
+  - t: "fail2ban und sshd"
+    v: "fail2ban-client status sshd · set sshd unbanip IP · ignoreip in jail.local · reload · sshd_config.d/*.conf · AllowUsers · PermitRootLogin no · sshd -t · systemctl reload ssh"
+  - t: "vsftpd"
+    v: "journalctl -u vsftpd · 500 OOPS: run two copies … → nur eins von listen/listen_ipv6 · pasv_min_port, pasv_max_port · systemctl restart vsftpd"
+  - t: "OpenVPN"
+    v: "journalctl -u openvpn-server@werkstatt · Options error: --dh fails · /etc/openvpn/easy-rsa/pki/dh.pem · systemctl restart openvpn-server@werkstatt · UDP 1194"
+---
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+
+Montag, 7:05 Uhr. Auf Lenas Schreibtisch liegt ein Zettel von Max: Er hat werkstatt am Freitagabend „sicher gemacht“. Seitdem kommt niemand mehr hinein. Max erreicht werkstatt nicht per SSH, die Lieferanten nicht per FTP, und sein VPN-Profil hängt. **Dein Bosskampf: Mach werkstatt wieder erreichbar, ohne die Sicherheit aufzugeben.** Alles aus Topic 212.
+
+<Hinweis titel="Vorgehen">
+Die Aufgaben nennen nur das Ziel. Max' Notizen stehen in ~/freitag.txt. Labornetz 192.168.1.0/24, max-pc ist 192.168.1.41 und meldet sich mit Schlüssel als max an. Das VPN-Profil für Max liegt in ~/vpn. Die Firewall wird beim Start aus /etc/iptables/rules.v4 geladen.
+</Hinweis>
+
+<Terminal id="montag" titel="Bosskampf: Montag vor der Tür" welt={{ schutz: { boss: true } }} aufgaben={[
+  { text: 'Lies Max\' Notizen und find heraus, warum max-pc nicht per SSH durch die Firewall kommt.', befehl: '^iptables (-[nvLS]+ ?)+', frage: 'Welches Netz verwirft die Regel, die vor der SSH-Regel steht?', antwort: ['192.168.1.0/24', '192.168.1.0'] },
+  { text: 'max-pc soll an Port 22 wieder ankommen. fail2ban bleibt aktiv und sperrt weiter 203.0.113.66, aber nie das Labornetz.', zustand: 'fw(von=192.168.1.41,dport=22)=ACCEPT && f2b:frei:sshd=192.168.1.41 && f2b:sshd:ignoreip~192\\.168\\.1\\.0/24 && f2b:bann:sshd=203.0.113.66 && fw(von=203.0.113.66,dport=22)=REJECT' },
+  { text: 'Max soll sich mit seinem Schlüssel anmelden können, root gar nicht mehr, Passwörter bleiben aus.', zustand: 'sshlogin(u=max,art=schluessel)=ok && sshd:permitrootlogin=no && sshd:passwordauthentication=no && sshlogin(u=lena/geheim)=nein' },
+  { text: 'Die Lieferanten sollen das Handbuch wieder anonym per FTP herunterladen können, passiv durch die Firewall.', zustand: 'ftpd:art=vsftpd && ftp(u=anonymous/x,aktion=get:handbuch-lagerist.pdf)=ok && fw(von=192.168.1.41,dport=40101)=DROP' },
+  { text: 'Max\' VPN-Profil ~/vpn/max.ovpn soll sich wieder verbinden.', zustand: 'vpn:laeuft:werkstatt && vpnclient(datei=/home/lena/vpn/max.ovpn)=ok' },
+  { text: 'Die Firewall soll nach dem nächsten Neustart genau so aussehen wie jetzt, mit Policy DROP an INPUT.', zustand: 'iptpolicy:filter:INPUT=DROP && iptdatei:/etc/iptables/rules.v4=aktuell && fw(von=192.168.1.41,dport=22)=ACCEPT' },
+]} />

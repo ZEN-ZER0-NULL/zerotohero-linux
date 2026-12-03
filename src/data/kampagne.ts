@@ -391,9 +391,20 @@ const LPIC2: Akt[] = [
       m('l2-12-probe', 'Probe 12', 'Probeprüfung Topic 211', 'Topic 211 gemischt mit den MTA-Grundlagen aus LPIC-1 und PAM.', 'Topic 211 und Wiederholung', 'Prüfungssimulation', { probe: true, ziele: ['211.1', '211.2', '211.3', '108.3', '210.2'], bereit: true }),
     ],
   },
-  geplanterAkt('l2', 13, 'Systemsicherheit', '212', 'Router, FTP, SSH, Sicherheitsaufgaben und OpenVPN.', 'lpic2', [
-    m('l2-13-probe', 'Probe 202', 'Generalprobe Prüfung 202', '60 Fragen, 90 Minuten, gewichtet wie die echte Prüfung 202-450.', 'Topics 207 bis 212', 'Prüfungssimulation', { probe: true }),
-  ]),
+  {
+    nr: 13, titel: 'Systemsicherheit', teil: 'l2-13', teilName: 'Topic 212',
+    ziel: 'werkstatt absichern und öffnen, wo es nötig ist: Router mit NAT, Paketfilter für IPv4 und IPv6, FTP für Lieferanten, gehärtetes SSH, fail2ban und ein VPN für Heimarbeit. 14 von 60 Fragen in Prüfung 202. Am Ende steht die Generalprobe für Prüfung 202.',
+    missionen: [
+      m('l2-13-1', '13.1', 'Router und NAT', 'werkstatt leitet das Lagernetz ins Internet weiter, maskiert die Absender und reicht Port 8080 an den Lagerrechner durch.', '/proc/sys/net/ipv4/ip_forward, sysctl, /etc/sysctl.d, Netfilter, Tabellen filter/nat/mangle/raw, PREROUTING, FORWARD, POSTROUTING, MASQUERADE, SNAT, DNAT, REDIRECT, conntrack, RFC 1918, ULA, link-local', 'Terminal-Simulator, Zuordnung, Lückentext, Quiz', { ziele: ['212.1'], bereit: true }),
+      m('l2-13-2', '13.2', 'Paketfilter für werkstatt', 'Eine Firewall für INPUT bauen, einen Angreifer sperren, protokollieren, sichern und für IPv6 wiederholen.', 'iptables -A/-I/-D/-P/-F/-L/-S, -n -v --line-numbers, ACCEPT, DROP, REJECT, LOG, -m conntrack, --ctstate, -p icmp, /etc/services, iptables-save, iptables-restore, iptables-persistent, netfilter-persistent, /etc/iptables/rules.v4, ip6tables, ICMPv6', 'Terminal-Simulator, Reihenfolge, Lückentext, Quiz', { ziele: ['212.1'], bereit: true }),
+      m('l2-13-3', '13.3', 'FTP für Lieferanten', 'vsftpd für anonymen Download und einen Abgabeordner einrichten, Benutzer einsperren, passives FTP durch die Firewall bringen und Pure-FTPd kennenlernen.', 'aktiv/passiv, Port 20/21, PASV, vsftpd.conf, anonymous_enable, local_enable, write_enable, anon_upload_enable, chroot_local_user, allow_writeable_chroot, pasv_min_port, /etc/ftpusers, Pure-FTPd -E/-e/-A/-p/-u/-i, /etc/pure-ftpd/conf, ProFTPd', 'Terminal-Simulator, Zuordnung, Lückentext, Quiz', { ziele: ['212.2'], bereit: true }),
+      m('l2-13-4', '13.4', 'SSH härten', 'Max mit Schlüssel hereinlassen, root und Passwörter abschalten, nur die Wartungsgruppe zulassen und einen Tunnel bauen.', 'sshd_config, sshd_config.d, Hostschlüssel, authorized_keys, StrictModes, PermitRootLogin, PasswordAuthentication, PubkeyAuthentication, AllowUsers, AllowGroups, Protocol, Match, sshd -t, ssh -L/-R/-D, AllowTcpForwarding', 'Terminal-Simulator, Zuordnung, Lückentext, Quiz', { ziele: ['212.3'], bereit: true }),
+      m('l2-13-5', '13.5', 'Wache halten', 'werkstatt mit nmap und nc von außen ansehen, Angreifer im Log finden und fail2ban sperren lassen.', 'nmap -sS/-sT/-sU/-sV/-sn, open/closed/filtered, nc -zv, telnet, fail2ban, jail.local, bantime, findtime, maxretry, ignoreip, fail2ban-client, fail2ban-regex, CERT, CVE, Bugtraq, OpenVAS, Snort', 'Terminal-Simulator, Zuordnung, Lückentext, Quiz', { ziele: ['212.4'], bereit: true }),
+      m('l2-13-6', '13.6', 'VPN für Heimarbeit', 'Einen OpenVPN-Server auf werkstatt einrichten, ein Zertifikat ausstellen und ein Clientprofil bauen.', '/etc/openvpn, openvpn-server@, dev tun/tap, UDP 1194, ca, cert, key, dh, tls-auth, server, push route, client, remote, easy-rsa, build-client-full, revoke, gen-crl', 'Terminal-Simulator, Reihenfolge, Lückentext, Quiz', { ziele: ['212.5'], bereit: true }),
+      m('l2-13-boss', 'Boss 13', 'Montag vor der Tür', 'Firewall, fail2ban, sshd, vsftpd und OpenVPN nach Max\' Härtung am Freitag wieder in Gang bringen.', 'Alles aus Topic 212', 'Terminal-Simulator', { boss: true, ziele: ['212.1', '212.2', '212.3', '212.4', '212.5'], bereit: true }),
+      m('l2-13-probe', 'Probe 202', 'Generalprobe Prüfung 202', '60 Fragen, 90 Minuten, gewichtet wie die echte Prüfung 202-450.', 'Topics 207 bis 212', 'Prüfungssimulation', { probe: true, ziele: ['207.1', '207.2', '207.3', '208.1', '208.2', '208.3', '208.4', '209.1', '209.2', '210.1', '210.2', '210.3', '210.4', '211.1', '211.2', '211.3', '212.1', '212.2', '212.3', '212.4', '212.5'], bereit: true }),
+    ],
+  },
 ];
 
 // ---------------- Kampagne 3: LPIC-3 Security ----------------

@@ -27,7 +27,7 @@
 | Kampagne | Zertifikat | Prüfungen | Lernziele | Stand |
 | :---: | --- | --- | :---: | :---: |
 | 1 | LPIC-1 Linux Administrator | 101-500, 102-500 | v5.0 | komplett spielbar: Akt 0 bis 10, Generalproben 101 und 102 |
-| 2 | LPIC-2 Linux Engineer | 201-450, 202-450 | v4.5 | im Aufbau: Akt 0 bis 12 spielbar (Topics 200 bis 211), Generalprobe 201. Stoff, der im angekündigten Entwurf 5.0 entfällt oder umzieht, ist in den Missionen gekennzeichnet |
+| 2 | LPIC-2 Linux Engineer | 201-450, 202-450 | v4.5 | fertig: Akt 0 bis 13 spielbar (Topics 200 bis 212), Generalproben 201 und 202. Stoff, der im angekündigten Entwurf 5.0 entfällt oder umzieht, ist in den Missionen gekennzeichnet |
 | 3 | LPIC-3 Security | 303-300 | v3.0 | Lehrplan steht |
 
 Jede Prüfung hat 60 Fragen in 90 Minuten. Bestanden ist ab 500 auf einer Skala von 200 bis 800.
@@ -68,7 +68,7 @@ Jede Prüfung hat 60 Fragen in 90 Minuten. Bestanden ist ab 500 auf einer Skala 
 | 10 | 209 | Samba mit smb.conf und testparm, Freigaben, smbpasswd und pdbedit, valid users, write list, force group, Masken, [homes], hosts allow, smbstatus und smbcontrol, smbclient, mount.cifs mit credentials und fstab, nmblookup, Mitglied einer AD-Domäne mit net ads join, idmap, winbind und samba-tool, NFS-Exporte mit exportfs, Squash-Optionen, rpcbind und rpcinfo, TCP Wrapper, NFS-Clients mit fstab, /proc/mounts und nfsstat, Bosskampf, Probeprüfung | ✅ |
 | 11 | 210 | ISC-DHCP-Server mit dhcpd.conf, subnet, range, host und fixed-address, dhcpd -t, Leases und Journal, Relay-Netz mit giaddr und dhcrelay, radvd mit SLAAC und RDNSS, DHCPv6, PAM-Stapel mit Steuerflags und pamtester, pam_wheel, pam_listfile, pam_limits, pam_pwquality, nsswitch.conf, SSSD mit pam_sss und StartTLS, ldapsearch mit Filtern, ldapadd, ldapmodify, ldapdelete, ldappasswd, slapd mit cn=config, Schema und OIDs, slappasswd, slapcat, slapadd, ACLs mit olcAccess, olcLogLevel, olcDbIndex und slapindex, Bosskampf, Probeprüfung | ✅ |
 | 12 | 211 | Postfix mit main.cf und master.cf, postconf, mydestination, mynetworks und Relay-Regeln, SMTP-Dialog von Hand, Warteschlange mit mailq, postqueue und postsuper, Aliase, virtuelle Adressen mit postmap, Maildir, Größengrenzen, STARTTLS, Submission und Relayhost, Sieve mit fileinto, redirect, discard, vacation, sievec und sieve-test, procmail, Dovecot mit mail_location, TLS, doveconf und doveadm, IMAP-Dialog, Courier, LMTP-Übergabe mit Sieve, Bosskampf, Probeprüfung | ✅ |
-| 13 | 212 | Sicherheit | 📝 |
+| 13 | 212 | Router mit ip_forward, MASQUERADE, SNAT, DNAT und REDIRECT, Paketfilter mit iptables und ip6tables, conntrack, LOG, iptables-save und iptables-restore, netfilter-persistent, private Adressbereiche, FTP aktiv und passiv, vsftpd mit anonymem Download, Upload und chroot, Pure-FTPd, sshd härten mit Schlüsseln, PermitRootLogin, AllowUsers und AllowGroups, SSH-Tunnel, nmap, nc, telnet, fail2ban, CERT, Bugtraq, OpenVAS, Snort, OpenVPN mit easy-rsa, Bosskampf, Generalprobe 202 | ✅ |
 
 ✅ spielbar · 📝 Lehrplan steht, Missionen folgen
 
@@ -120,7 +120,7 @@ Am meisten hilft gerade:
 - [ ] **Prüfungserfahrung.** Wer die Prüfung abgelegt hat: Welche Themen kamen stärker dran als gedacht? (Bitte keine Prüfungsfragen weitergeben, das verbieten die Regeln des LPI.)
 - [x] LPIC-1 komplett (Akt 0 bis 10, Generalproben 101 und 102)
 - [x] LPIC-2 Akt 0 bis 12 (Labor, Topics 200 bis 211, Generalprobe 201)
-- [ ] LPIC-2 Akt 13 (Topic 212, Generalprobe 202)
+- [x] LPIC-2 Akt 13 (Topic 212, Generalprobe 202)
 - [ ] LPIC-3 Security
 - [ ] **Labor-Aufgaben testen** auf anderen Distributionen und mit anderen Virtualisierern.
 

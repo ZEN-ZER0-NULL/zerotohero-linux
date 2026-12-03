@@ -12,10 +12,11 @@ Kurs „0 to Hero – Linux“: interaktive Vorbereitung auf LPIC-1, LPIC-2 und 
 ## Stand
 
 - LPIC-1: alle Akte fertig.
-- LPIC-2: Akt 0 bis 12 fertig (Topics 200 bis 211), dazu die Generalprobe 201 (`l2-7-probe`). Akt 7 nutzt das Modul `shell-wartung.ts` (Welt-Option `wartung`) mit dem erfundenen Autoconf-Projekt lagerist, Akt 8 das Modul `shell-dns.ts` (Welt-Option `dns`) mit werkstatt als BIND-Server (192.168.1.23) und srv1 (192.168.1.10) als zweitem Nameserver, Akt 9 die Module `shell-web.ts` (Welt-Option `web`: Apache, Squid, Nginx, curl, lagerist-web auf srv1:8080/8081) und `shell-tls.ts` (openssl), Akt 10 das Modul `shell-freigabe.ts` (Welt-Option `freigabe`: Samba auf werkstatt, srv1 mit Samba und NFS, dc1 als AD-DC 192.168.1.5).
+- LPIC-2: alle Akte fertig (Akt 0 bis 13, Topics 200 bis 212), dazu die Generalproben 201 (`l2-7-probe`) und 202 (`l2-13-probe`). Akt 7 nutzt das Modul `shell-wartung.ts` (Welt-Option `wartung`) mit dem erfundenen Autoconf-Projekt lagerist, Akt 8 das Modul `shell-dns.ts` (Welt-Option `dns`) mit werkstatt als BIND-Server (192.168.1.23) und srv1 (192.168.1.10) als zweitem Nameserver, Akt 9 die Module `shell-web.ts` (Welt-Option `web`: Apache, Squid, Nginx, curl, lagerist-web auf srv1:8080/8081) und `shell-tls.ts` (openssl), Akt 10 das Modul `shell-freigabe.ts` (Welt-Option `freigabe`: Samba auf werkstatt, srv1 mit Samba und NFS, dc1 als AD-DC 192.168.1.5).
 - Akt 11 (Topic 210) nutzt das Modul `shell-clients.ts` (Welt-Option `clients`): dhcpd auf werkstatt mit den Clients laser, max-pc, drucker2 und scanner-h2 (Halle 2 hinter dem Relay 192.168.20.1), radvd, PAM mit pamtester, SSSD gegen srv1, LDAP auf srv1 (Admin cn=admin,dc=lab,dc=example,dc=org / Verzeichnis2026, tom und sabine Lager2026) und slapd auf werkstatt (Admin-Passwort geheim).
 - Akt 12 (Topic 211) nutzt das Modul `shell-mail.ts` (Welt-Option `mail`): Postfix auf werkstatt (lab.example.org, max-pc 192.168.1.41 als Client), Dovecot mit Pigeonhole, LMTP-Übergabe, Benutzer lena (geheim), max (passwort), anna (Buero2026), tom (Lager2026), Beispielmails in ~/mails.
-- **Als Nächstes Akt 13 (Topic 212).** Akt 13 enthält die Generalprobe 202 (`l2-13-probe`).
+- Akt 13 (Topic 212) nutzt das Modul `shell-schutz.ts` (Welt-Option `schutz`): Router mit enp3s0 im Lagernetz 10.20.0.0/16 (Lagerrechner 10.20.0.50), iptables und ip6tables, vsftpd und Pure-FTPd mit /srv/ftp, sshd-Anmeldeprüfung mit Max' Schlüssel (~/max_id_ed25519.pub), fail2ban mit Angreifer 203.0.113.66 im auth.log, OpenVPN mit fertiger PKI in /etc/openvpn/easy-rsa.
+- **Als Nächstes: Betatests von Kurs 2.** Danach LPIC-3.
 - LPIC-3: nur geplant. Labore dort nur in echten VMs (siehe CONTRIBUTING, Abschnitt Labore). Vor dem ersten Akt prüfen, welche Version der Lernziele gilt: Die LPI-Übersichtsseite nannte im November 2026 andere Themen als das Wiki (303-300 v3.0).
 - Zuordnung LPIC-2: Prüfung 201 = Topics 200 bis 206, Prüfung 202 = Topics 207 bis 212. In Texten nicht verwechseln.
 
@@ -83,6 +84,11 @@ In `src/scripts/shell.ts`, genau wie bei `shell-speicher.ts` und `shell-netzwerk
 - sieve-test als root scheitert wie echt (`Couldn't drop privileges`). Aufgaben lassen es als lena laufen. doveconf mit unbekanntem Namen gibt nichts aus und endet mit 0.
 - `ziel(…)` und `smtp(…)` laufen auf einer Kopie der Welt. Wer prüft, ob Sieve einsortiert, nimmt `stored mail into mailbox 'ORDNER'`, nicht nur den Ordnernamen (der steht auch in der Fehlermeldung).
 - Mail-Versionen (Debian Postfix 3.7.11, Dovecot 2.3.19.1; Alma Postfix 3.5.25, Dovecot 2.3.16) sind nicht gegen die Action geprüft. Der Kopf der Gruppe mail zeigt die echten Versionen. Lokal geprüft gegen Postfix 3.8.6 und Dovecot 2.3.21 (13 von 13 gleich).
+
+- `shell-schutz.ts`: Prüfungen `fw(…)`, `ftp(…)`, `vpnclient(…)` und `f2b:bann` laufen auf einer Kopie ohne Dialoge (`klon`). Die Ausgabe von `iptables -L/-S` und iptables-save ist gegen iptables 1.8.10 (lokal, `unshare -n`) abgeglichen, 1.8.9 auf Debian zeigt mit -n Protokollnamen statt Nummern (nicht gegen die Action geprüft). Nach einem Neustart sind die Regeln weg, außer netfilter-persistent ist installiert und rules.v4/v6 existieren.
+- Schutz-Welten setzen `kern: {}`, sonst fehlt /proc/sys und `sysctl:` greift nicht. Regeln prüft der Schlüssel `ipt:TABELLE:KETTE~REGEX` (IPv6 `ip6t:`), nicht `iptables:`.
+- Pure-FTPd: Debian legt NoAnonymous=yes an (nicht gegen ein echtes System geprüft). Der Prozess heißt nur `pure-ftpd (SERVER)`, die Optionen stehen im Journal (`Running: …`).
+- Versionen in shell-pakete.ts für iptables, vsftpd, pure-ftpd, fail2ban, openvpn und easy-rsa sind nicht gegen die Action geprüft. easy-rsa 3.1.0 auf Debian legt bei build-client-full keine inline-Datei an (nicht geprüft).
 
 ## Testbefehle
 

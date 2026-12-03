@@ -1,0 +1,269 @@
+{
+ "name": "iptables und ip6tables: Rückgabecodes",
+ "version": "iptables -V",
+ "welt": {
+  "schutz": {}
+ },
+ "vorbereitung": [],
+ "faelle": [
+  {
+   "name": "iptables: Regel anhängen",
+   "dateien": {},
+   "befehl": "iptables -A INPUT -p tcp --dport 22 -j ACCEPT",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: --dport ohne -p",
+   "dateien": {},
+   "befehl": "iptables -A INPUT --dport 22 -j ACCEPT",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: unbekanntes Ziel",
+   "dateien": {},
+   "befehl": "iptables -A INPUT -j ACCPT",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: Port zu groß",
+   "dateien": {},
+   "befehl": "iptables -A INPUT -p tcp --dport 99999 -j ACCEPT",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: falsche Maske",
+   "dateien": {},
+   "befehl": "iptables -A INPUT -s 10.0.0.0/33 -j DROP",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: -o in INPUT",
+   "dateien": {},
+   "befehl": "iptables -A INPUT -o eth0 -j DROP",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: -i in POSTROUTING",
+   "dateien": {},
+   "befehl": "iptables -t nat -A POSTROUTING -i eth0 -j MASQUERADE",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: DROP in nat",
+   "dateien": {},
+   "befehl": "iptables -t nat -A PREROUTING -j DROP",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: unbekannte Tabelle",
+   "dateien": {},
+   "befehl": "iptables -t natt -L",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: DNAT ohne Ziel",
+   "dateien": {},
+   "befehl": "iptables -t nat -A PREROUTING -p tcp --dport 8080 -j DNAT",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: DNAT mit Ziel",
+   "dateien": {},
+   "befehl": "iptables -t nat -A PREROUTING -p tcp --dport 8080 -j DNAT --to-destination 10.20.0.50:80",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: Policy REJECT",
+   "dateien": {},
+   "befehl": "iptables -P INPUT REJECT",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: Löschen mit zu großer Nummer",
+   "dateien": {},
+   "befehl": "iptables -D INPUT 99",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: Einfügen mit zu großer Nummer",
+   "dateien": {},
+   "befehl": "iptables -I INPUT 99 -j ACCEPT",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: Kette mit Verweis löschen",
+   "dateien": {},
+   "befehl": "iptables -N FOO && iptables -A INPUT -j FOO && iptables -X FOO",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables: ctstate falsch",
+   "dateien": {},
+   "befehl": "iptables -A INPUT -m conntrack --ctstate ESTABLISHD -j ACCEPT",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables-restore: ohne COMMIT",
+   "dateien": {
+    "/tmp/lth-r1": {
+     "inhalt": "*filter\n:INPUT ACCEPT [0:0]\n-A INPUT -i lo -j ACCEPT\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "iptables-restore /tmp/lth-r1",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables-restore: Tippfehler",
+   "dateien": {
+    "/tmp/lth-r2": {
+     "inhalt": "*filter\n:INPUT ACCEPT [0:0]\n-A INPUT -p tcp --dprt 22 -j ACCEPT\nCOMMIT\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "iptables-restore /tmp/lth-r2",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "iptables-restore: gültig",
+   "dateien": {
+    "/tmp/lth-r3": {
+     "inhalt": "*filter\n:INPUT DROP [0:0]\n:FORWARD ACCEPT [0:0]\n:OUTPUT ACCEPT [0:0]\n-A INPUT -i lo -j ACCEPT\n-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\nCOMMIT\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "iptables-restore /tmp/lth-r3",
+   "aufraeumen": [
+    "iptables -F",
+    "iptables -t nat -F",
+    "iptables -X",
+    "iptables -P INPUT ACCEPT",
+    "iptables -P FORWARD ACCEPT"
+   ]
+  },
+  {
+   "name": "ip6tables: ICMPv6 erlauben",
+   "dateien": {},
+   "befehl": "ip6tables -A INPUT -p ipv6-icmp -j ACCEPT",
+   "aufraeumen": [
+    "ip6tables -F"
+   ]
+  },
+  {
+   "name": "ip6tables: IPv4-Adresse",
+   "dateien": {},
+   "befehl": "ip6tables -A INPUT -s 10.0.0.1 -j DROP",
+   "aufraeumen": [
+    "ip6tables -F"
+   ]
+  }
+ ]
+}

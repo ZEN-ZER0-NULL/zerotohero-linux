@@ -1,0 +1,166 @@
+---
+id: l2-13-5
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: luecke
+  - id: wache
+  - id: labor
+    hardware: true
+  - id: k2
+spick:
+  - t: "Scannen und prüfen"
+    v: "nmap HOST · nmap -p 1-1024 · sudo nmap -sS (SYN) / -sT (connect) / -sU (UDP) / -sV (Versionen) / -O (System) / -sn (nur Ping) · nc -zv HOST PORT · nc HOST PORT liest das Banner · telnet HOST PORT · ss -tlnp"
+  - t: "fail2ban"
+    v: "/etc/fail2ban/jail.conf nicht ändern · eigene Werte in jail.local oder jail.d/*.conf · [DEFAULT] bantime, findtime, maxretry, ignoreip · [sshd] enabled = true · Filter in filter.d · fail2ban-client status sshd · set sshd banip/unbanip · reload · fail2ban-regex LOG FILTER"
+  - t: "Informationsquellen"
+    v: "CERT/CC und CERT-Bund (Warnungen) · CVE (Kennungen), NVD · Bugtraq (Mailingliste, 2021 eingestellt) · Sicherheitsmeldungen der Distribution: DSA (Debian), RHSA (Red Hat)"
+  - t: "Werkzeuge zur Kenntnis"
+    v: "OpenVAS/Greenbone: Schwachstellenscanner · Snort, Suricata: Intrusion Detection (IDS) im Netz · nmap: Portscanner · Wireshark/tcpdump: Mitschnitt"
+karten:
+  - f: "Welche Datei bearbeitest du für eigene fail2ban-Einstellungen?"
+    a: ["/etc/fail2ban/jail.local", "jail.d/*.conf"]
+  - f: "Mit welchem Befehl hebst du eine Sperre von fail2ban auf?"
+    a: ["fail2ban-client set sshd unbanip IP"]
+  - f: "Welche nmap-Option scannt UDP?"
+    a: ["-sU"]
+  - f: "Was ist Snort?"
+    a: ["ein Intrusion-Detection-System für das Netz", "IDS"]
+  - f: "Was ist OpenVAS?"
+    a: ["ein Schwachstellenscanner", "Greenbone"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Die Rateversuche gegen sshd hören nicht auf. Von Hand Adressen zu sperren, kostet jeden Morgen eine halbe Stunde. **Deine Mission: Sieh dir werkstatt mit den Augen eines Angreifers an, finde die Angreifer im Log und lass fail2ban die Arbeit übernehmen, ohne dass Max sich selbst aussperrt.** Das ist Lernziel 212.4 (Gewicht 3).
+
+Scanne nur Rechner, für die du verantwortlich bist oder eine schriftliche Erlaubnis hast. Ein Portscan fremder Systeme kann eine Straftat vorbereiten (in Deutschland § 202c StGB) und verstößt fast immer gegen die Nutzungsbedingungen des Netzes.
+
+## Von außen ansehen
+
+<Karte nr={1} titel="nmap, nc und telnet">
+**nmap** findet offene Ports und oft die Programme dahinter:
+
+| Aufruf | Wirkung |
+|---|---|
+| `nmap 192.168.1.23` | die 1000 häufigsten TCP-Ports |
+| `nmap -p 1-65535 HOST` | alle TCP-Ports |
+| `sudo nmap -sS HOST` | SYN-Scan, schickt nur das erste Paket (Voreinstellung für root) |
+| `nmap -sT HOST` | vollständiger Verbindungsaufbau (ohne root) |
+| `sudo nmap -sU HOST` | UDP, langsam |
+| `nmap -sV HOST` | Versionen der Dienste erkennen |
+| `sudo nmap -O HOST` | Betriebssystem raten |
+| `nmap -sn 192.168.1.0/24` | nur prüfen, welche Rechner antworten |
+
+Zustände: **open** (Dienst antwortet), **closed** (Port erreichbar, kein Dienst, TCP-Reset), **filtered** (keine Antwort, meist DROP in einer Firewall).
+
+**nc** (netcat) und **telnet** bauen eine nackte TCP-Verbindung auf. `nc -zv werkstatt 22` prüft nur, ob der Port offen ist. `nc werkstatt 22` oder `telnet werkstatt 22` zeigt das Banner, bei sshd etwa `SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u3`. Damit testest du auch SMTP oder HTTP von Hand. `nc -l -p 9000` lauscht selbst auf einem Port. telnet als Anmeldedienst (Port 23) ist unverschlüsselt und gehört abgeschaltet.
+
+Auf dem Server selbst zeigt `ss -tlnp`, welches Programm auf welchem Port lauscht.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Scannen" fragen={[
+  { frage: 'nmap meldet für Port 3306 „filtered“. Was bedeutet das meistens?', richtig: 'Eine Firewall verwirft die Pakete, nmap bekommt keine Antwort', falsch: ['Der Dienst läuft, verlangt aber eine Anmeldung', 'Auf dem Port lauscht nichts, der Rechner antwortet mit Reset'], erklaerung: 'closed bedeutet Reset vom Rechner, filtered keine Antwort.' },
+  { frage: 'Welcher Scan braucht keine Root-Rechte?', richtig: 'nmap -sT', falsch: ['nmap -sS', 'nmap -sU'], erklaerung: 'SYN- und UDP-Scans bauen eigene Pakete und brauchen root.' },
+]} />
+
+## fail2ban
+
+<Karte nr={2} titel="Sperren nach Fehlversuchen">
+fail2ban liest Logdateien mit regulären Ausdrücken (Filter in /etc/fail2ban/filter.d) und sperrt Adressen mit zu vielen Treffern über eine Aktion (action.d), meist eine iptables- oder nftables-Regel. Ein **Jail** verbindet Filter, Log und Aktion.
+
+**jail.conf nie ändern**, ein Update überschreibt sie. Eigene Werte gehören in /etc/fail2ban/jail.local oder jail.d/*.conf. Debian schaltet mit jail.d/defaults-debian.conf das Jail sshd schon ein.
+
+```
+[DEFAULT]
+bantime  = 1h
+findtime = 10m
+maxretry = 3
+ignoreip = 127.0.0.1/8 ::1 192.168.1.0/24
+
+[sshd]
+enabled = true
+```
+
+maxretry Treffer innerhalb von findtime führen zu einer Sperre für bantime. **ignoreip** schützt eigene Netze. Ohne sie sperrt sich der Administrator nach drei Tippfehlern selbst aus.
+
+| Befehl | Wirkung |
+|---|---|
+| `fail2ban-client status` | alle Jails |
+| `fail2ban-client status sshd` | Treffer und gesperrte Adressen |
+| `fail2ban-client set sshd unbanip IP` | Sperre aufheben |
+| `fail2ban-client set sshd banip IP` | von Hand sperren |
+| `fail2ban-client reload` | Konfiguration neu lesen, bestehende Sperren bleiben |
+| `fail2ban-regex /var/log/auth.log sshd` | Filter gegen ein Log testen |
+
+Die Sperre siehst du auch in iptables: Kette f2b-sshd mit einer REJECT-Regel je Adresse.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Wer macht was?" aufgabe="Ordne jedes Werkzeug seiner Aufgabe zu." paare={[
+  { links: 'nmap', rechts: 'offene Ports finden' },
+  { links: 'fail2ban', rechts: 'Adressen nach Fehlversuchen sperren' },
+  { links: 'OpenVAS', rechts: 'bekannte Schwachstellen suchen' },
+  { links: 'Snort', rechts: 'Angriffe im Netzverkehr erkennen' },
+  { links: 'CERT', rechts: 'Sicherheitswarnungen veröffentlichen' },
+]} extra={['vsftpd']} />
+
+<Karte nr={3} titel="Auf dem Laufenden bleiben">
+Werkzeuge helfen nur, wenn du von neuen Lücken erfährst:
+
+- **CERT**-Teams (Computer Emergency Response Team) veröffentlichen Warnungen: CERT/CC an der Carnegie Mellon University, in Deutschland CERT-Bund beim BSI.
+- **CVE** vergibt Kennungen wie CVE-2024-6387 (regreSSHion in OpenSSH). Die NVD des NIST bewertet sie.
+- **Bugtraq** war die bekannteste Mailingliste für Sicherheitslücken. Sie wurde 2021 eingestellt, steht aber noch in den Lernzielen 4.5. Der Entwurf 5.0 streicht sie. Das ist nicht geprüft.
+- Die Distributionen melden behobene Lücken selbst: Debian Security Advisories (DSA, debian-security-announce), Red Hat Security Advisories (RHSA).
+
+**OpenVAS** (heute Greenbone Community Edition) prüft Rechner aktiv auf bekannte Schwachstellen. **Snort** und Suricata lesen den Netzverkehr mit und schlagen bei Angriffsmustern Alarm (IDS) oder blockieren (IPS). Beide verlangen die Lernziele nur zur Kenntnis.
+</Karte>
+
+<Merke>nmap -sS/-sT/-sU/-sV/-O/-sn, open/closed/filtered. nc -zv prüft, nc oder telnet zeigen Banner. fail2ban: jail.local statt jail.conf, bantime, findtime, maxretry, ignoreip, fail2ban-client status/set banip/unbanip/reload. CERT, CVE, Bugtraq (eingestellt), DSA/RHSA. OpenVAS sucht Schwachstellen, Snort erkennt Angriffe.</Merke>
+
+<Lueckentext id="luecke" titel="Lückentext: jail.local" aufgabe="Ergänze die Datei und den Befehl."
+  code={`[DEFAULT]
+___ = 1h
+maxretry = 3
+___ = 127.0.0.1/8 ::1 192.168.1.0/24
+
+[sshd]
+enabled = ___
+
+# Sperre für max-pc aufheben
+sudo fail2ban-client set sshd ___ 192.168.1.41`}
+  luecken={[
+    { loesungen: ['bantime'] },
+    { loesungen: ['ignoreip'] },
+    { loesungen: ['true', 'yes'] },
+    { loesungen: ['unbanip'] },
+  ]} />
+
+<Terminal id="wache" titel="Terminal: Angreifer finden und sperren" welt={{ schutz: { fail2ban: true } }} aufgaben={[
+  { text: 'Installiere nmap und scanne werkstatt (192.168.1.23).', befehl: '^nmap .*(192\\.168\\.1\\.23|werkstatt|localhost|127\\.0\\.0\\.1)', frage: 'Welcher TCP-Port ist von außen offen?', antwort: ['22', '22/tcp'] },
+  { text: 'Lies mit nc oder telnet das Banner von sshd auf werkstatt.', befehl: '^(nc|netcat|telnet) (-\\w+ )*(192\\.168\\.1\\.23|werkstatt\\S*|localhost|127\\.0\\.0\\.1) 22', frage: 'Welche OpenSSH-Version meldet werkstatt?', antwort: ['9.2p1', 'OpenSSH_9.2p1', 'SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u3', 'OpenSSH_9.2p1 Debian-2+deb12u3'] },
+  { text: 'Zähl im auth.log die fehlgeschlagenen Anmeldungen je Adresse.', befehl: '^(grep|awk|sed|cut).*(auth\\.log|Failed)', frage: 'Welche Adresse hat die meisten Fehlversuche?', antwort: ['203.0.113.66'] },
+  { text: 'Installiere fail2ban und sieh dir das Jail sshd an.', befehl: '^fail2ban-client status sshd', zustand: 'f2b:bann:sshd=203.0.113.66', frage: 'Wie viele Adressen sind gerade gesperrt?', antwort: ['1'] },
+  { text: 'Leg eine jail.local an: Sperre für eine Stunde schon nach 3 Fehlversuchen, aber nie für localhost und das Labornetz. Lade neu und sorg dafür, dass max-pc nicht gesperrt bleibt.', zustand: 'f2b:sshd:maxretry=3 && f2b:sshd:bantime=3600 && f2b:sshd:ignoreip~192\\.168\\.1\\.0/24 && f2b:frei:sshd=192.168.1.41 && f2b:bann:sshd=203.0.113.66 && da:/etc/fail2ban/jail.local' },
+  { text: 'Sperr 198.51.100.7 von Hand und sieh dir die Kette an, die fail2ban in iptables angelegt hat.', befehl: '^iptables (-[nvL]+ |-S )*f2b-sshd|^iptables -S|^iptables -[nvL]+$', zustand: 'f2b:bann:sshd=198.51.100.7 && fw(von=198.51.100.7,dport=22)=REJECT' },
+]} />
+
+<Labor id="labor" titel="Labor: fail2ban in einer VM"
+  aufgabe="Installiere fail2ban in einer Debian-VM, lass dich von einer zweiten VM mit falschen Passwörtern sperren und heb die Sperre wieder auf."
+  befehl={"sudo apt install -y fail2ban\n# von vm2 mehrmals: ssh falsch@vm1\nsudo fail2ban-client status sshd\nsudo fail2ban-client set sshd unbanip IP_VON_VM2"}
+  muster={["Banned IP list"]}
+  erfolg="fail2ban zeigt die gesperrte Adresse von vm2." />
+
+<Hinweis titel="Prüfungstipp">
+Auf Debian 12 schreibt sshd in der Grundinstallation nur ins Journal, ein /var/log/auth.log gibt es erst mit rsyslog. fail2ban liest dann mit `backend = systemd` direkt aus dem Journal. Für die Prüfung zählen die Begriffe aus den Lernzielen: telnet, nmap, fail2ban, nc, iptables sowie Bugtraq, CERT, OpenVAS und Snort zur Kenntnis.
+</Hinweis>
+
+<Quiz id="k2" titel="Abschluss" fragen={[
+  { frage: 'Nach einem Update von fail2ban sind deine Einstellungen weg. Was hast du falsch gemacht?', richtig: 'Die Werte in jail.conf statt in jail.local eingetragen', falsch: ['ignoreip vergessen', 'fail2ban-client reload nicht aufgerufen'], erklaerung: 'jail.conf gehört dem Paket. jail.local und jail.d/*.conf überschreiben sie.' },
+  { frage: 'Was erkennt Snort?', richtig: 'Angriffsmuster im Netzverkehr', falsch: ['Veraltete Pakete auf dem Rechner', 'Schwache Passwörter in /etc/shadow'], erklaerung: 'Snort ist ein Network Intrusion Detection System. Schwachstellen auf Rechnern sucht OpenVAS.' },
+]} />

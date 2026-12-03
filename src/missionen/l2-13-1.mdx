@@ -1,0 +1,152 @@
+---
+id: l2-13-1
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: luecke
+  - id: router
+  - id: labor
+    hardware: true
+  - id: k2
+spick:
+  - t: "Weiterleiten"
+    v: "/proc/sys/net/ipv4/ip_forward (0/1) · sysctl -w net.ipv4.ip_forward=1 · dauerhaft: /etc/sysctl.d/90-router.conf, sysctl --system · IPv6: net.ipv6.conf.all.forwarding"
+  - t: "Tabellen und Ketten"
+    v: "filter: INPUT, FORWARD, OUTPUT · nat: PREROUTING (DNAT, REDIRECT), OUTPUT, POSTROUTING (SNAT, MASQUERADE) · mangle, raw · -t TABELLE, ohne -t gilt filter"
+  - t: "NAT"
+    v: "-t nat -A POSTROUTING -s 10.20.0.0/16 -o enp0s31f6 -j MASQUERADE · -j SNAT --to-source IP · -t nat -A PREROUTING -i enp0s31f6 -p tcp --dport 8080 -j DNAT --to-destination 10.20.0.50:80 · -j REDIRECT --to-ports 3128"
+  - t: "Private Netze"
+    v: "RFC 1918: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 · IPv6: ULA fc00::/7 (praktisch fd00::/8), link-local fe80::/10 · IPv4 link-local 169.254.0.0/16"
+karten:
+  - f: "Welche Datei zeigt, ob der Kernel IPv4-Pakete weiterleitet?"
+    a: ["/proc/sys/net/ipv4/ip_forward"]
+  - f: "In welcher Kette der Tabelle nat steht MASQUERADE?"
+    a: ["POSTROUTING"]
+  - f: "In welcher Kette der Tabelle nat steht DNAT?"
+    a: ["PREROUTING"]
+  - f: "Wann nimmt man MASQUERADE statt SNAT?"
+    a: ["bei wechselnder oder per DHCP bezogener Adresse", "wenn die äußere Adresse nicht fest ist"]
+  - f: "Welcher IPv6-Bereich entspricht den privaten Netzen aus RFC 1918?"
+    a: ["fc00::/7", "ULA", "fd00::/8"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Das Lager hat ein eigenes Netz bekommen: 10.20.0.0/16 hinter der zweiten Netzwerkkarte enp3s0 von werkstatt. Die Scanner und der Lagerrechner 10.20.0.50 sollen ins Internet, aber niemand von außen soll ins Lager hineinkommen. Nur die Bestandsseite auf 10.20.0.50 Port 80 soll aus dem Labornetz über werkstatt:8080 erreichbar sein. **Deine Mission: Mach werkstatt zum Router mit NAT und Portweiterleitung.** Das ist Lernziel 212.1 (Gewicht 3).
+
+## Der Weg eines Pakets
+
+<Karte nr={1} titel="Netfilter, Tabellen und Ketten">
+Der Paketfilter steckt im Kernel und heißt **Netfilter**. Mit iptables (IPv4) und ip6tables (IPv6) schreibst du Regeln hinein. Regeln stehen in **Ketten**, Ketten in **Tabellen**:
+
+| Tabelle | Ketten | Wofür |
+|---|---|---|
+| filter (Standard) | INPUT, FORWARD, OUTPUT | durchlassen oder verwerfen |
+| nat | PREROUTING, INPUT, OUTPUT, POSTROUTING | Adressen umschreiben |
+| mangle | alle fünf | Pakete markieren, TTL, TOS |
+| raw | PREROUTING, OUTPUT | Ausnahmen vom Verbindungs-Tracking |
+
+```
+             PREROUTING ──► Routing ──► FORWARD ──► POSTROUTING ──► hinaus
+              (DNAT)           │                     (SNAT, MASQUERADE)
+                               ▼                          ▲
+                             INPUT ──► Prozess ──► OUTPUT ┘
+```
+
+Ein Paket für werkstatt selbst läuft durch PREROUTING und INPUT. Ein Paket, das nur durchreist, läuft durch PREROUTING, FORWARD und POSTROUTING, aber **nur, wenn der Kernel weiterleitet**. Das schaltet `/proc/sys/net/ipv4/ip_forward` ein (1) oder aus (0, Voreinstellung). Für IPv6 heißt der Schalter net.ipv6.conf.all.forwarding.
+
+Jede Kette prüft ihre Regeln von oben nach unten. Die erste passende Regel mit einem Ziel wie ACCEPT, DROP oder REJECT entscheidet. Passt keine, gilt die **Policy** der Kette.
+
+Auf Debian 12 und Red Hat 9 ist iptables eine Übersetzung auf nftables (`iptables -V` zeigt `nf_tables`). Die Befehle bleiben gleich. Der Entwurf der Lernziele 5.0 nimmt zusätzlich firewalld und nftables auf. Das ist nicht geprüft.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Ketten" fragen={[
+  { frage: 'Ein Paket aus dem Lagernetz geht über werkstatt ins Internet. Durch welche Kette der Tabelle filter läuft es?', richtig: 'FORWARD', falsch: ['INPUT', 'OUTPUT'], erklaerung: 'INPUT und OUTPUT gelten nur für Pakete an werkstatt selbst oder von werkstatt.' },
+  { frage: 'ip_forward ist 0, die Regeln in FORWARD erlauben alles. Was passiert mit Paketen aus dem Lager?', richtig: 'Der Kernel leitet sie nicht weiter, sie kommen nie in FORWARD an', falsch: ['Sie gehen trotzdem durch, weil FORWARD alles erlaubt', 'Sie landen in INPUT und werden dort angenommen'], erklaerung: 'Ohne Weiterleitung verwirft der Kernel Pakete, die nicht an ihn selbst gerichtet sind.' },
+]} />
+
+## Adressen umschreiben
+
+<Karte nr={2} titel="SNAT, MASQUERADE, DNAT, REDIRECT">
+Private Adressen werden im Internet nicht geroutet. Damit 10.20.0.50 trotzdem Webseiten laden kann, schreibt werkstatt beim Hinausgehen die Absenderadresse auf seine eigene um und merkt sich die Verbindung (conntrack). Antworten bekommen auf dem Rückweg wieder die alte Adresse.
+
+```
+iptables -t nat -A POSTROUTING -s 10.20.0.0/16 -o enp0s31f6 -j MASQUERADE
+iptables -t nat -A POSTROUTING -s 10.20.0.0/16 -o enp0s31f6 -j SNAT --to-source 192.168.1.23
+```
+
+**MASQUERADE** nimmt die Adresse, die die Schnittstelle gerade hat. Das passt zu DHCP und Einwahl. **SNAT** schreibt eine feste Adresse hinein und spart die Abfrage.
+
+In die andere Richtung macht **DNAT** aus der Zieladresse von werkstatt die eines Rechners dahinter. Das ist eine Portweiterleitung:
+
+```
+iptables -t nat -A PREROUTING -i enp0s31f6 -p tcp --dport 8080 -j DNAT --to-destination 10.20.0.50:80
+```
+
+DNAT passiert vor dem Routing. Das Paket läuft danach mit dem neuen Ziel durch **FORWARD**, dort muss es also erlaubt sein. **REDIRECT** ist DNAT auf werkstatt selbst, etwa für einen transparenten Proxy: `-t nat -A PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 3128`.
+
+Private Bereiche, die du kennen musst:
+
+| Bereich | Art |
+|---|---|
+| 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 | privat nach RFC 1918 |
+| 169.254.0.0/16 | IPv4 link-local (APIPA) |
+| fc00::/7, praktisch fd00::/8 | IPv6 Unique Local Addresses (ULA) |
+| fe80::/10 | IPv6 link-local |
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Welches Ziel, welche Kette?" aufgabe="Ordne jedes Ziel der Kette zu, in die es gehört." paare={[
+  { links: 'MASQUERADE', rechts: 'nat POSTROUTING' },
+  { links: 'DNAT', rechts: 'nat PREROUTING' },
+  { links: 'Weitergeleitete Pakete filtern', rechts: 'filter FORWARD' },
+  { links: 'Pakete an werkstatt selbst filtern', rechts: 'filter INPUT' },
+]} extra={['mangle OUTPUT']} />
+
+<Merke>ip_forward=1 macht werkstatt zum Router (dauerhaft in /etc/sysctl.d/). MASQUERADE und SNAT in nat POSTROUTING mit -o, DNAT und REDIRECT in nat PREROUTING mit -i. Was DNAT umleitet, muss in filter FORWARD erlaubt sein. Antworten lässt -m conntrack --ctstate ESTABLISHED,RELATED zurück.</Merke>
+
+<Lueckentext id="luecke" titel="Lückentext: Lager ins Internet" aufgabe="Ergänze die Befehle."
+  code={`# Weiterleitung dauerhaft einschalten
+echo "net.ipv4.___ = 1" | sudo tee /etc/sysctl.d/90-router.conf
+sudo sysctl --system
+
+# Absender des Lagernetzes umschreiben
+sudo iptables -t nat -A ___ -s 10.20.0.0/16 -o enp0s31f6 -j ___
+
+# Antworten zurücklassen
+sudo iptables -A FORWARD -m conntrack --ctstate ___,RELATED -j ACCEPT`}
+  luecken={[
+    { loesungen: ['ip_forward'] },
+    { loesungen: ['POSTROUTING'] },
+    { loesungen: ['MASQUERADE', 'SNAT'] },
+    { loesungen: ['ESTABLISHED'] },
+  ]} />
+
+<Terminal id="router" titel="Terminal: werkstatt wird Router" welt={{ schutz: { router: true } }} aufgaben={[
+  { text: 'Prüf, ob werkstatt Pakete weiterleitet, und sieh dir die Adressen beider Netzwerkkarten an.', befehl: '^(cat /proc/sys/net/ipv4/ip_forward|sysctl net\\.ipv4\\.ip_forward)', frage: 'Welchen Wert hat ip_forward gerade?', antwort: ['0'] },
+  { text: 'Schalte die Weiterleitung für IPv4 dauerhaft über eine Datei in /etc/sysctl.d ein und wende sie sofort an.', zustand: 'sysctl:net.ipv4.ip_forward=1 && sysctlstart:net.ipv4.ip_forward=1' },
+  { text: 'Installiere iptables und lass das Lagernetz 10.20.0.0/16 über enp0s31f6 mit der Adresse von werkstatt ins Netz.', zustand: 'paket:iptables=an && fw(ein=enp3s0,aus=enp0s31f6,von=10.20.0.50,an=93.184.216.34,dport=443)~^ACCEPT.*von=192.168.1.23' },
+  { text: 'Setz die Policy von FORWARD auf DROP. Das Lager darf weiter hinaus, Antworten kommen zurück, neue Verbindungen von außen ins Lager nicht.', zustand: 'iptpolicy:filter:FORWARD=DROP && fw(ein=enp3s0,aus=enp0s31f6,von=10.20.0.50,an=93.184.216.34,dport=443)=ACCEPT && fw(ein=enp0s31f6,aus=enp3s0,von=93.184.216.34,an=10.20.0.50,status=ESTABLISHED)=ACCEPT && fw(ein=enp0s31f6,aus=enp3s0,von=203.0.113.5,an=10.20.0.50,dport=22)=DROP' },
+  { text: 'Leite TCP-Port 8080 von werkstatt an 10.20.0.50 Port 80 weiter, sodass max-pc (192.168.1.41) die Bestandsseite erreicht.', zustand: 'fw(von=192.168.1.41,an=192.168.1.23,dport=8080)~^ACCEPT.*an=10.20.0.50:80' },
+  { text: 'Lass dir die Tabelle nat mit Zählern und ohne Namensauflösung anzeigen.', befehl: '^iptables (-t nat -[nvL]+|-[nvL]+ -t nat)', frage: 'In welcher Kette steht deine Portweiterleitung?', antwort: ['PREROUTING'] },
+]} />
+
+<Labor id="labor" titel="Labor: Router aus zwei VMs"
+  aufgabe="Gib einer Debian-VM eine zweite Netzwerkkarte in einem internen Netz, schalte die Weiterleitung ein und lass eine zweite VM im internen Netz über MASQUERADE ins Internet."
+  befehl={"echo 'net.ipv4.ip_forward = 1' | sudo tee /etc/sysctl.d/90-router.conf && sudo sysctl --system\nsudo apt install -y iptables\nsudo iptables -t nat -A POSTROUTING -s 10.20.0.0/16 -o enp1s0 -j MASQUERADE\n# in der zweiten VM: ping -c1 9.9.9.9, dann auf dem Router:\nsudo iptables -t nat -L POSTROUTING -n -v"}
+  muster={["MASQUERADE"]}
+  erfolg="Die Zähler von MASQUERADE steigen, sobald die zweite VM ins Netz geht." />
+
+<Hinweis titel="Prüfungstipp">
+Merke dir, welche Ziele in welche Tabelle und Kette gehören. Typische Falle: DNAT in POSTROUTING oder MASQUERADE mit -i. iptables lehnt das ab, weil POSTROUTING keine Eingangsschnittstelle kennt (`Can't use -i with POSTROUTING`).
+</Hinweis>
+
+<Quiz id="k2" titel="Abschluss" fragen={[
+  { frage: 'Die Portweiterleitung mit DNAT steht, die Policy von FORWARD ist DROP, und es gibt nur eine Regel für das Lager hinaus. Was fehlt?', richtig: 'Eine Regel in FORWARD für Pakete an 10.20.0.50 Port 80', falsch: ['Eine Regel in INPUT für Port 8080', 'Eine zweite DNAT-Regel in POSTROUTING'], erklaerung: 'Nach DNAT ist das Ziel 10.20.0.50, das Paket wird weitergeleitet und nicht an werkstatt zugestellt.' },
+  { frage: 'Welcher Adressbereich ist link-local unter IPv6?', richtig: 'fe80::/10', falsch: ['fc00::/7', '2001:db8::/32'], erklaerung: 'fc00::/7 sind ULA, 2001:db8::/32 ist für Dokumentation reserviert.' },
+]} />

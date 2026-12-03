@@ -1,0 +1,23 @@
+---
+id: l2-13-probe
+abzeichen: "Bereit für Prüfung 202"
+checks:
+  - id: probe
+---
+import Probe from '../components/Probe.astro';
+import Karte from '../components/Karte.astro';
+import Hinweis from '../components/Hinweis.astro';
+
+Das ist die Generalprobe für die zweite Prüfung von LPIC-2. Sie hat das Format der echten Prüfung 202-450: **60 Fragen in 90 Minuten**, gemischt aus Topic 207 bis 212 und gewichtet wie die offiziellen Lernziele 4.5. **Deine Mission: Bestehe die Generalprobe mit mindestens 80 %.** Mit bestandener 201 und 202 und einem gültigen LPIC-1 bist du LPIC-2.
+
+<Karte nr={1} titel="Wie aussagekräftig ist das?">
+Die echte Prüfung bewertet auf einer Skala von 200 bis 800, bestanden ist ab 500. Wie das LPI Fragen in Punkte umrechnet, ist nicht öffentlich. 80 % hier ist ein selbst gesetzter, eher strenger Richtwert, keine Vorhersage deines Ergebnisses.
+
+Die Gewichte verteilen sich ungleich: Systemsicherheit (Topic 212, 14 Punkte) bringt fast ein Viertel der Fragen, Webdienste (Topic 208) und Clients (Topic 210) je etwa elf. Die Fragen sind selbst geschrieben. Echte Prüfungsfragen sind vertraulich.
+</Karte>
+
+<Hinweis titel="So nutzt du die Generalprobe">
+Unter echten Bedingungen: ohne Spickzettel, ohne Pause, Zeit im Blick. Die Auswertung zeigt danach deine schwachen Lernziele. Geh in diese Missionen zurück, wiederhole die Spickzettel und mach die Generalprobe frühestens am nächsten Tag noch einmal. Sie zieht dann andere Fragen. Falsch beantwortete Fragen landen automatisch in deiner Wiederholung.
+</Hinweis>
+
+<Probe id="probe" titel="Generalprobe Prüfung 202" ziele={['207.1', '207.2', '207.3', '208.1', '208.2', '208.3', '208.4', '209.1', '209.2', '210.1', '210.2', '210.3', '210.4', '211.1', '211.2', '211.3', '212.1', '212.2', '212.3', '212.4', '212.5']} anzahl={60} />

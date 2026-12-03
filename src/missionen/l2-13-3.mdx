@@ -1,0 +1,161 @@
+---
+id: l2-13-3
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: luecke
+  - id: vsftpd
+  - id: pure
+  - id: labor
+    hardware: true
+  - id: k2
+spick:
+  - t: "Aktiv und passiv"
+    v: "Steuerung immer Port 21 · aktiv (PORT): Server verbindet sich von Port 20 zum Client · passiv (PASV, 227): Client verbindet sich zu einem hohen Port des Servers · Firewall: 21 plus Passivbereich oder nf_conntrack_ftp"
+  - t: "vsftpd.conf"
+    v: "listen / listen_ipv6 (nicht beide YES) · anonymous_enable · anon_root · local_enable · write_enable · anon_upload_enable · anon_mkdir_write_enable · chroot_local_user · allow_writeable_chroot · pasv_min_port/pasv_max_port · userlist_enable · /etc/ftpusers"
+  - t: "Pure-FTPd"
+    v: "Optionen auf der Kommandozeile · Debian: eine Datei je Option in /etc/pure-ftpd/conf, pure-ftpd-wrapper · -E/NoAnonymous · -e/AnonymousOnly · -A/ChrootEveryone · -p/PassivePortRange · -u/MinUID · -i/AnonymousCantUpload"
+  - t: "ProFTPd"
+    v: "Konfiguration im Apache-Stil, /etc/proftpd/proftpd.conf, <Anonymous ~ftp> … </Anonymous> · nur zur Kenntnis"
+karten:
+  - f: "Welcher Port öffnet der Server bei passivem FTP?"
+    a: ["einen hohen Port aus dem Passivbereich", "pasv_min_port bis pasv_max_port"]
+  - f: "Warum verweigert vsftpd mit chroot_local_user=YES oft die Anmeldung?"
+    a: ["refusing to run with writable root inside chroot()", "das Heimatverzeichnis ist beschreibbar"]
+  - f: "Welche Pure-FTPd-Option verbietet anonyme Anmeldungen?"
+    a: ["-E", "NoAnonymous"]
+  - f: "Welche Pure-FTPd-Option sperrt alle Benutzer in ihr Heimatverzeichnis?"
+    a: ["-A", "ChrootEveryone"]
+  - f: "Welche Datei listet Benutzer, die sich nie per FTP anmelden dürfen?"
+    a: ["/etc/ftpusers"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Die Lieferanten wollen das Handbuch zu lagerist herunterladen, ohne ein Konto zu bekommen, und Lieferscheine abgeben können, ohne die Dateien der anderen zu sehen. Lena selbst soll per FTP an ihre Dateien, aber nicht durch das ganze System spazieren. **Deine Mission: Richte vsftpd für anonymen Download und einen Abgabeordner ein, sperr Lena in ihr Heimatverzeichnis, bring passives FTP durch die Firewall und lern Pure-FTPd als Alternative kennen.** Das ist Lernziel 212.2 (Gewicht 2).
+
+## Zwei Verbindungen
+
+<Karte nr={1} titel="Aktives und passives FTP">
+FTP ist alt und unverschlüsselt, und es braucht **zwei** TCP-Verbindungen: die Steuerung auf Port 21 und für jede Liste und jede Datei eine eigene Datenverbindung.
+
+- **Aktiv** (Befehl PORT): Der Client nennt einen Port, der **Server verbindet sich** von Port 20 zum Client. Das scheitert an jeder Firewall und jedem NAT vor dem Client.
+- **Passiv** (Befehl PASV, Antwort `227 Entering Passive Mode (192,168,1,23,156,64)`): Der Server nennt einen Port, der **Client verbindet sich**. Die letzten zwei Zahlen ergeben den Port: 156 · 256 + 64 = 40000.
+
+Für passives FTP muss die Firewall des Servers also neben 21 auch die Datenports annehmen. Zwei Wege:
+
+1. Den Bereich im Server festlegen (`pasv_min_port`, `pasv_max_port`) und genau diesen Bereich öffnen.
+2. Das Kernelmodul **nf_conntrack_ftp** liest die Steuerung mit und markiert die Datenverbindung als RELATED. Seit Kernel 4.7 braucht es dafür eine eigene Helper-Regel in der Tabelle raw, darum ist Weg 1 heute üblich.
+
+Der Entwurf der Lernziele 5.0 streicht FTP. Für die Prüfung 202-450 bleibt es Stoff.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: FTP-Verbindungen" fragen={[
+  { frage: 'Die Anmeldung klappt, aber ls hängt nach „227 Entering Passive Mode“. Woran liegt es meistens?', richtig: 'Die Firewall des Servers lässt den Passivport nicht herein', falsch: ['Der Benutzer hat keine Leserechte auf sein Heimatverzeichnis', 'Port 20 ist auf dem Server geschlossen'], erklaerung: 'Port 20 braucht nur aktives FTP. Bei passivem FTP baut der Client die Datenverbindung zu einem hohen Port auf.' },
+  { frage: 'Welcher Port steckt in (192,168,1,23,156,65)?', richtig: '40001', falsch: ['15665', '22165'], erklaerung: '156 · 256 + 65 = 40001.' },
+]} />
+
+## vsftpd
+
+<Karte nr={2} titel="vsftpd.conf">
+vsftpd (very secure FTP daemon) ist auf Debian und Red Hat der übliche FTP-Server. Die Datei heißt auf Debian /etc/vsftpd.conf, auf Red Hat /etc/vsftpd/vsftpd.conf. Jede Zeile ist `name=wert`, **ohne Leerzeichen** um das Gleichheitszeichen. Ein Tippfehler im Namen lässt vsftpd mit `500 OOPS: unrecognised variable in config file` gar nicht erst starten.
+
+| Einstellung | Wirkung |
+|---|---|
+| listen=YES / listen_ipv6=YES | eigenständig auf IPv4 bzw. IPv4 und IPv6 lauschen. Beide zugleich: `run two copies of vsftpd for IPv4 and IPv6` |
+| anonymous_enable | Anmeldung als anonymous oder ftp. Wurzel ist das Heimatverzeichnis des Benutzers ftp (Debian /srv/ftp) oder anon_root |
+| local_enable | Anmeldung mit Systemkonten |
+| write_enable | überhaupt schreibende Befehle |
+| anon_upload_enable, anon_mkdir_write_enable | Hochladen und Ordner anlegen für anonyme Benutzer (braucht write_enable) |
+| chroot_local_user | Systembenutzer sehen nur ihr Heimatverzeichnis |
+| allow_writeable_chroot | erlaubt ein beschreibbares chroot-Verzeichnis |
+| pasv_min_port, pasv_max_port | Bereich für passive Datenverbindungen |
+| userlist_enable, userlist_deny | Liste /etc/vsftpd.user_list sperrt oder erlaubt |
+
+/etc/ftpusers listet Konten, die nie per FTP hineindürfen (root, daemon …). Das prüft PAM.
+
+Die Wurzel eines chroot darf nicht beschreibbar sein, sonst meldet vsftpd `500 OOPS: vsftpd: refusing to run with writable root inside chroot()`. Für den anonymen Abgabeordner heißt das: /srv/ftp gehört root, der Unterordner eingang gehört ftp.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Welche Einstellung?" aufgabe="Ordne jedem Wunsch die Einstellung in vsftpd.conf zu." paare={[
+  { links: 'Lieferanten ohne Konto herunterladen lassen', rechts: 'anonymous_enable=YES' },
+  { links: 'Anonyme Uploads erlauben', rechts: 'anon_upload_enable=YES' },
+  { links: 'Systembenutzer im Heimatverzeichnis festhalten', rechts: 'chroot_local_user=YES' },
+  { links: 'Datenports für die Firewall festlegen', rechts: 'pasv_min_port=40000' },
+]} extra={['connect_from_port_20=YES']} />
+
+<Merke>Steuerung Port 21, Daten aktiv vom Server (Port 20), passiv vom Client zu einem hohen Port. vsftpd.conf: name=wert ohne Leerzeichen, nur eins von listen und listen_ipv6. anonymous_enable, write_enable, anon_upload_enable, chroot_local_user (Wurzel nicht beschreibbar oder allow_writeable_chroot), pasv_min_port/pasv_max_port plus Firewall. Pure-FTPd: Optionen wie -E, -A, -p, auf Debian als Dateien in /etc/pure-ftpd/conf.</Merke>
+
+<Lueckentext id="luecke" titel="Lückentext: Lieferanten-FTP" aufgabe="Ergänze /etc/vsftpd.conf."
+  code={`listen=NO
+listen_ipv6=YES
+___=YES
+local_enable=YES
+write_enable=YES
+anon_upload_enable=YES
+___=YES
+allow_writeable_chroot=YES
+___=40000
+pasv_max_port=40100`}
+  luecken={[
+    { loesungen: ['anonymous_enable'] },
+    { loesungen: ['chroot_local_user'] },
+    { loesungen: ['pasv_min_port'] },
+  ]} />
+
+<Terminal id="vsftpd" titel="Terminal: vsftpd für Lieferanten" welt={{ schutz: { ftp: true } }} aufgaben={[
+  { text: 'Installiere vsftpd und den FTP-Client ftp und sieh dir die aktiven Zeilen der Konfiguration an.', zustand: 'paket:vsftpd=an && paket:ftp=an && ftpd:art=vsftpd', frage: 'Steht anonymous_enable auf YES oder NO?', antwort: ['NO'] },
+  { text: 'Erlaube anonymen Download aus /srv/ftp und hol LIESMICH.txt mit ftp -n von localhost (Benutzer anonymous).', befehl: '(^|\\| *)ftp ', zustand: 'ftp(u=anonymous/x,aktion=get:LIESMICH.txt)=ok && da:/home/lena/LIESMICH.txt' },
+  { text: 'Leg /srv/ftp/eingang an, in den anonyme Benutzer hochladen dürfen. Ins Wurzelverzeichnis dürfen sie nichts schreiben.', zustand: 'ftp(u=anonymous/x,aktion=put:eingang/lieferschein.txt)=ok && ftp(u=anonymous/x,aktion=put:lieferschein.txt)=nein && ftp(u=anonymous/x,aktion=get:LIESMICH.txt)=ok' },
+  { text: 'Sperr Systembenutzer in ihr Heimatverzeichnis. Lena muss sich weiter anmelden können.', zustand: 'vsftpd:chroot_local_user=YES && ftp(u=lena/geheim,aktion=pwd)~"/" is the current && ftp(u=lena/geheim,aktion=cd:/etc)~^550' },
+  { text: 'Leg die Passivports auf 40000 bis 40100 fest und bau eine Firewall: Loopback, Antworten, SSH, FTP-Steuerung und Passivports erlauben, Rest verwerfen.', zustand: 'vsftpd:pasv_min_port=40000 && vsftpd:pasv_max_port=40100 && iptpolicy:filter:INPUT=DROP && fw(von=192.168.1.41,dport=22)=ACCEPT && ftp(u=anonymous/x,aktion=ls)=ok && fw(von=192.168.1.41,dport=40100)=ACCEPT && fw(von=192.168.1.41,dport=40101)=DROP' },
+]} />
+
+## Pure-FTPd und ProFTPd
+
+<Karte nr={3} titel="Pure-FTPd ohne Konfigurationsdatei">
+Pure-FTPd kennt **keine Konfigurationsdatei**. Alles steht als Option auf der Kommandozeile: `pure-ftpd -E -A -p 40000:40100`. Debian hilft mit **pure-ftpd-wrapper**: Für jede Option gibt es eine Datei in /etc/pure-ftpd/conf mit dem Wert als Inhalt, der Wrapper baut daraus die Kommandozeile.
+
+| Option | Datei in conf/ | Wirkung |
+|---|---|---|
+| -E | NoAnonymous (yes) | nur Systembenutzer |
+| -e | AnonymousOnly (yes) | nur anonym |
+| -A | ChrootEveryone (yes) | alle im Heimatverzeichnis einsperren |
+| -p 40000:40100 | PassivePortRange (40000 40100) | Passivbereich |
+| -u 1000 | MinUID (1000) | Konten mit kleinerer UID abweisen |
+| -i | AnonymousCantUpload (yes) | keine anonymen Uploads |
+| -M | AnonymousCanCreateDirs (yes) | anonyme Benutzer dürfen Ordner anlegen |
+| -B | (Daemonize) | im Hintergrund laufen |
+
+Der Prozess nennt sich nach dem Start nur noch `pure-ftpd (SERVER)`. Die wirksamen Optionen schreibt der Wrapper beim Start ins Journal: `Running: /usr/sbin/pure-ftpd -l pam … -E -B`, zu sehen mit `systemctl status pure-ftpd`.
+
+**ProFTPd** konfiguriert man im Stil von Apache in /etc/proftpd/proftpd.conf, mit Blöcken wie `<Anonymous ~ftp> … </Anonymous>` und `<Directory>`. Die Lernziele verlangen ProFTPd nur zur Kenntnis.
+</Karte>
+
+<Terminal id="pure" titel="Terminal: Pure-FTPd statt vsftpd" welt={{ schutz: { ftp: true, pakete: ['vsftpd', 'ftp'] } }} aufgaben={[
+  { text: 'Ersetze vsftpd durch Pure-FTPd und sieh dir an, mit welchen Optionen der Dienst läuft.', befehl: '^(systemctl status pure-ftpd|journalctl .*pure-ftpd|pure-ftpd-wrapper)', zustand: 'ftpd:art=pure-ftpd', frage: 'Welche Datei in /etc/pure-ftpd/conf verhindert anonyme Anmeldungen?', antwort: ['NoAnonymous'] },
+  { text: 'Sperr alle Benutzer in ihr Heimatverzeichnis und leg den Passivbereich auf 40000 bis 40100. Starte den Dienst neu.', zustand: 'pureopt:-A && pureopt:-p=40000:40100 && ftp(u=lena/geheim,aktion=pwd)~restricted' },
+  { text: 'Lass jetzt auch anonyme Downloads zu, aber keine anonymen Uploads.', zustand: 'ftp(u=anonymous/x,aktion=get:LIESMICH.txt)=ok && pureopt:-i && ftp(u=anonymous/x,aktion=put:x.txt)=nein' },
+]} />
+
+<Labor id="labor" titel="Labor: vsftpd in einer VM"
+  aufgabe="Installiere vsftpd in einer Debian-VM, erlaube anonymen Download, leg die Passivports fest und hol eine Datei von einem zweiten Rechner."
+  befehl={"sudo apt install -y vsftpd\nsudo sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf\nprintf 'pasv_min_port=40000\\npasv_max_port=40100\\n' | sudo tee -a /etc/vsftpd.conf\necho test | sudo tee /srv/ftp/test.txt\nsudo systemctl restart vsftpd\ncurl -s ftp://localhost/test.txt"}
+  muster={["test"]}
+  erfolg="curl holt die Datei als anonymer Benutzer." />
+
+<Hinweis titel="Prüfungstipp">
+Gefragt werden die Einstellungen von vsftpd.conf, die Optionen von Pure-FTPd und der Unterschied zwischen aktivem und passivem FTP. FTP überträgt Passwörter im Klartext. Für Benutzerkonten sind SFTP oder FTPS (ssl_enable=YES in vsftpd) die bessere Wahl.
+</Hinweis>
+
+<Quiz id="k2" titel="Abschluss" fragen={[
+  { frage: 'vsftpd startet nicht. Das Journal meldet „500 OOPS: run two copies of vsftpd for IPv4 and IPv6“. Was ist los?', richtig: 'listen=YES und listen_ipv6=YES stehen beide in der Datei', falsch: ['Port 21 ist schon von Pure-FTPd belegt', 'Die Firewall lässt kein IPv6 herein'], erklaerung: 'listen_ipv6=YES lauscht auf IPv6 und IPv4 zugleich. Eins von beiden muss NO sein.' },
+  { frage: 'Wie übergibt man Pure-FTPd auf Debian die Option -A dauerhaft?', richtig: 'Mit dem Inhalt yes in /etc/pure-ftpd/conf/ChrootEveryone', falsch: ['Mit chroot=yes in /etc/pure-ftpd/pure-ftpd.conf', 'Mit chroot_local_user=YES in /etc/vsftpd.conf'], erklaerung: 'pure-ftpd-wrapper übersetzt die Dateien in Optionen.' },
+]} />

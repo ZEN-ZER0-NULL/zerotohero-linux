@@ -1,0 +1,153 @@
+---
+id: l2-13-4
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: luecke
+  - id: ssh
+  - id: labor
+    hardware: true
+  - id: k2
+spick:
+  - t: "Dateien"
+    v: "/etc/ssh/sshd_config, sshd_config.d/*.conf (Debian: Include am Anfang, erster Wert gewinnt) · Hostschlüssel /etc/ssh/ssh_host_*_key · ~/.ssh/authorized_keys · ~/.ssh/known_hosts · ssh_config für den Client"
+  - t: "Härten"
+    v: "PermitRootLogin no | prohibit-password · PasswordAuthentication no · PubkeyAuthentication yes · AllowUsers lena max@192.168.1.0/24 · AllowGroups · DenyUsers · Port · Protocol 2 (veraltet) · Match Address/User/Group"
+  - t: "Prüfen"
+    v: "sshd -t vor dem reload · systemctl reload ssh (Debian) bzw. sshd (Red Hat) · Anmeldefehler in /var/log/auth.log bzw. journalctl -u ssh · StrictModes: Rechte von ~, ~/.ssh, authorized_keys"
+  - t: "Weiterleiten"
+    v: "ssh -L 8080:ziel:80 host (lokal) · ssh -R 9000:localhost:22 host (entfernt) · ssh -D 1080 (SOCKS) · -f -N im Hintergrund ohne Befehl · AllowTcpForwarding, GatewayPorts"
+karten:
+  - f: "Welcher Wert von PermitRootLogin erlaubt root nur mit Schlüssel?"
+    a: ["prohibit-password", "without-password"]
+  - f: "Welcher Befehl prüft sshd_config vor dem Neuladen?"
+    a: ["sshd -t"]
+  - f: "Welche Rechte braucht ~/.ssh, damit sshd mit StrictModes den Schlüssel akzeptiert?"
+    a: ["700", "nicht für Gruppe und andere beschreibbar"]
+  - f: "Wie erlaubt AllowUsers max nur aus dem Labornetz?"
+    a: ["AllowUsers max@192.168.1.0/24"]
+  - f: "Was macht ssh -L 8080:localhost:80 labor2?"
+    a: ["lokaler Port 8080 führt zu Port 80 auf labor2"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Max soll werkstatt künftig von max-pc aus warten, mit Schlüssel statt Passwort. Gleichzeitig zeigt das auth.log Hunderte Rateversuche für root. **Deine Mission: Hinterleg Max' öffentlichen Schlüssel, schalte root und Passwörter ab, lass nur die Wartungsgruppe herein und bau einen Tunnel zu labor2.** Das ist Lernziel 212.3 mit dem höchsten Gewicht im Topic (4). In LPIC-1 (110.3) hast du SSH als Benutzer kennengelernt, jetzt geht es um den Server.
+
+## Anmelden mit Schlüssel
+
+<Karte nr={1} titel="authorized_keys und StrictModes">
+Für jeden Benutzer liest sshd die erlaubten öffentlichen Schlüssel aus **~/.ssh/authorized_keys**, eine Zeile je Schlüssel:
+
+```
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… max@max-pc
+```
+
+Normalerweise kopiert der Benutzer selbst den Schlüssel mit `ssh-copy-id`. Hier hat Max ihn Lena geschickt (~/max_id_ed25519.pub), also legt Lena die Datei als root an und gibt sie Max:
+
+```
+sudo install -d -m 700 -o max -g max /home/max/.ssh
+sudo install -m 600 -o max -g max max_id_ed25519.pub /home/max/.ssh/authorized_keys
+```
+
+Mit **StrictModes yes** (Voreinstellung) prüft sshd die Rechte: Heimatverzeichnis, ~/.ssh und authorized_keys dürfen nur dem Benutzer (oder root) gehören und nicht für Gruppe oder andere beschreibbar sein. Sonst steht im auth.log `Authentication refused: bad ownership or modes for directory /home/max/.ssh`, und sshd fällt auf das Passwort zurück.
+
+Die Schlüssel des **Servers** liegen in /etc/ssh/ssh_host_*_key (privat, nur root) und .pub. Clients merken sich ihren Fingerabdruck in ~/.ssh/known_hosts. Neu erzeugen: `ssh-keygen -A`.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Schlüssel" fragen={[
+  { frage: 'Max kommt trotz richtigem Schlüssel nur mit Passwort hinein. auth.log: bad ownership or modes for directory /home/max/.ssh. Was hilft?', richtig: 'chmod 700 /home/max/.ssh und chown max:max', falsch: ['PubkeyAuthentication no setzen', 'Den Hostschlüssel mit ssh-keygen -A neu erzeugen'], erklaerung: 'StrictModes verweigert Schlüssel in Verzeichnissen, die andere beschreiben können.' },
+  { frage: 'Wo liegen die privaten Hostschlüssel des Servers?', richtig: '/etc/ssh/ssh_host_*_key', falsch: ['~/.ssh/id_ed25519 von root', '/etc/ssh/authorized_keys'], erklaerung: 'Ihr Fingerabdruck landet beim Client in ~/.ssh/known_hosts.' },
+]} />
+
+## sshd_config härten
+
+<Karte nr={2} titel="Die wichtigen Optionen">
+Auf Debian 12 beginnt /etc/ssh/sshd_config mit `Include /etc/ssh/sshd_config.d/*.conf`. Für die meisten Optionen gilt **der erste Wert**, also gewinnt eine eigene Datei in sshd_config.d gegen die Hauptdatei. Ausnahmen sind Listen wie AllowUsers, die sich sammeln.
+
+| Option | Bedeutung |
+|---|---|
+| PermitRootLogin | yes, no, prohibit-password (nur Schlüssel, Voreinstellung), forced-commands-only |
+| PasswordAuthentication | Passwort über SSH (Voreinstellung yes) |
+| PubkeyAuthentication | Schlüssel (Voreinstellung yes) |
+| AllowUsers / DenyUsers | nur bzw. nicht diese Benutzer, auch als user@host oder user@netz |
+| AllowGroups / DenyGroups | dasselbe für Gruppen |
+| Port | anderer Port als 22 (nur gegen Lärm im Log, keine Sicherheit) |
+| Protocol | 2. OpenSSH unterstützt Protokoll 1 seit Version 7.4 nicht mehr, die Option ist veraltet |
+| Match | Bedingungen für Abweichungen, etwa `Match Address 192.168.1.0/24` mit eingerückten Optionen darunter |
+
+Reihenfolge der Prüfung: DenyUsers, AllowUsers, DenyGroups, AllowGroups. Steht AllowUsers oder AllowGroups irgendwo, kommt **nur** herein, wer dort steht.
+
+**Immer erst prüfen, dann neu laden:** `sudo sshd -t` meldet Fehler mit Datei und Zeile. Ein reload lässt bestehende Sitzungen offen, behalte trotzdem eine zweite Sitzung, bis die neue Anmeldung klappt. Der Dienst heißt auf Debian ssh, auf Red Hat sshd.
+
+Der Entwurf der Lernziele 5.0 streicht Protocol. Das ist nicht geprüft.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Welche Option?" aufgabe="Ordne jedem Wunsch die Option in sshd_config zu." paare={[
+  { links: 'root darf gar nicht herein', rechts: 'PermitRootLogin no' },
+  { links: 'Nur Schlüssel, keine Passwörter', rechts: 'PasswordAuthentication no' },
+  { links: 'Nur Mitglieder von wartung', rechts: 'AllowGroups wartung' },
+  { links: 'Max nur aus dem Labornetz', rechts: 'AllowUsers max@192.168.1.0/24' },
+]} extra={['Protocol 1']} />
+
+## Tunnel
+
+<Karte nr={3} titel="Ports weiterleiten">
+SSH kann TCP-Verbindungen durch die verschlüsselte Verbindung tragen:
+
+- **Lokal** `ssh -L 8080:localhost:80 lena@labor2`: Port 8080 auf deinem Rechner führt zu Port 80, gesehen von labor2 aus. `localhost` meint hier labor2 selbst.
+- **Entfernt** `ssh -R 9000:localhost:22 lena@srv1`: Port 9000 auf srv1 führt zurück zu deinem Port 22.
+- **Dynamisch** `ssh -D 1080 lena@labor2`: ein SOCKS-Proxy.
+
+`-f` schickt ssh nach der Anmeldung in den Hintergrund, `-N` führt keinen Befehl aus. Auf dem Server steuert **AllowTcpForwarding** (yes, no, local, remote), ob Tunnel erlaubt sind, und **GatewayPorts**, ob mit -R geöffnete Ports auch für andere Rechner lauschen.
+</Karte>
+
+<Merke>Schlüssel in ~/.ssh/authorized_keys, ~/.ssh 700, Datei 600, Besitzer der Benutzer (StrictModes). PermitRootLogin no, PasswordAuthentication no, AllowUsers/AllowGroups. Erster Wert gewinnt, sshd_config.d wird zuerst gelesen. sshd -t, dann systemctl reload ssh. Tunnel: -L lokal, -R entfernt, -D SOCKS, -f -N.</Merke>
+
+<Lueckentext id="luecke" titel="Lückentext: Härtung" aufgabe="Ergänze /etc/ssh/sshd_config.d/50-haertung.conf und die Befehle."
+  code={`PermitRootLogin ___
+PasswordAuthentication no
+PubkeyAuthentication yes
+AllowGroups wartung
+
+# prüfen, dann neu laden
+sudo sshd ___
+sudo systemctl ___ ssh
+
+# Tunnel im Hintergrund zu Port 80 auf labor2
+ssh -f -N ___ 8080:localhost:80 lena@labor2`}
+  luecken={[
+    { loesungen: ['no'] },
+    { loesungen: ['-t'] },
+    { loesungen: ['reload', 'restart'] },
+    { loesungen: ['-L'] },
+  ]} />
+
+<Terminal id="ssh" titel="Terminal: sshd härten" welt={{ schutz: { ssh: true } }} aufgaben={[
+  { text: 'Hinterleg den Schlüssel aus ~/max_id_ed25519.pub so für Max, dass sshd ihn akzeptiert.', zustand: 'sshlogin(u=max,art=schluessel)=ok' },
+  { text: 'Sieh nach, welche Werte sshd_config für PermitRootLogin und PasswordAuthentication voreinstellt und wo eigene Dateien hingehören.', befehl: '^(grep|cat|less|more|sed -n).*sshd_config', frage: 'Welchen Wert hat PermitRootLogin, solange nichts gesetzt ist?', antwort: ['prohibit-password', 'without-password'] },
+  { text: 'Verbiete root die Anmeldung über SSH ganz und schalte Passwörter ab. Prüf die Konfiguration und lade neu.', befehl: '^sshd -t', zustand: 'sshd:permitrootlogin=no && sshd:passwordauthentication=no && sshlogin(u=lena/geheim)=nein && sshlogin(u=max,art=schluessel)=ok' },
+  { text: 'Lass nur noch Mitglieder der Gruppe wartung herein. Max soll weiter mit seinem Schlüssel hineinkommen.', zustand: 'sshd:allowgroups=wartung && sshlogin(u=max,art=schluessel)=ok' },
+  { text: 'Bau einen Tunnel im Hintergrund: Lokaler Port 8080 soll zu Port 80 auf labor2 führen (Passwort von lena dort: Labor2026).', zustand: 'tunnel:8080' },
+]} />
+
+<Labor id="labor" titel="Labor: Schlüssel und Härtung in zwei VMs"
+  aufgabe="Erzeuge in einer VM einen Schlüssel, übertrag ihn mit ssh-copy-id auf eine zweite VM, schalte dort Passwörter ab und prüf, dass eine Anmeldung mit Passwort scheitert."
+  befehl={"ssh-keygen -t ed25519\nssh-copy-id lena@vm2\nssh lena@vm2 'echo \"PasswordAuthentication no\" | sudo tee /etc/ssh/sshd_config.d/50-haertung.conf && sudo sshd -t && sudo systemctl reload ssh'\nssh -o PubkeyAuthentication=no lena@vm2"}
+  muster={["Permission denied (publickey)"]}
+  erfolg="Ohne Schlüssel lässt vm2 niemanden mehr herein." />
+
+<Hinweis titel="Prüfungstipp">
+Die Lernziele nennen ssh, sshd, /etc/ssh/sshd_config, /etc/ssh/ (Hostschlüssel), private und öffentliche Schlüssel sowie PermitRootLogin, PubKeyAuthentication, AllowUsers, PasswordAuthentication und Protocol. Merke dir die erlaubten Werte von PermitRootLogin und dass AllowUsers alle anderen aussperrt.
+</Hinweis>
+
+<Quiz id="k2" titel="Abschluss" fragen={[
+  { frage: 'In sshd_config steht PasswordAuthentication yes, in sshd_config.d/50-haertung.conf PasswordAuthentication no. Was gilt auf Debian 12?', richtig: 'no, weil die Include-Zeile am Anfang steht und der erste Wert gewinnt', falsch: ['yes, weil die Hauptdatei Vorrang hat', 'Der letzte gelesene Wert, also yes'], erklaerung: 'Bei sshd gewinnt für die meisten Optionen der erste Wert.' },
+  { frage: 'AllowUsers lena steht in sshd_config. Max ist in AllowGroups wartung eingetragen. Kommt Max herein?', richtig: 'Nein, AllowUsers lässt nur lena zu', falsch: ['Ja, AllowGroups hebt AllowUsers auf', 'Ja, solange er einen Schlüssel hat'], erklaerung: 'Wer AllowUsers nicht erfüllt, wird abgewiesen, egal was AllowGroups erlaubt.' },
+]} />

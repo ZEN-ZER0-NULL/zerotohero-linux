@@ -1,0 +1,152 @@
+---
+id: l2-13-6
+checks:
+  - id: k1
+  - id: reihe
+  - id: luecke
+  - id: vpn
+  - id: labor
+    hardware: true
+  - id: k2
+spick:
+  - t: "Dateien"
+    v: "/etc/openvpn/server/NAME.conf → openvpn-server@NAME · /etc/openvpn/client/NAME.conf → openvpn-client@NAME · älter: /etc/openvpn/NAME.conf → openvpn@NAME · Clientprofil oft NAME.ovpn"
+  - t: "Server"
+    v: "port 1194 · proto udp · dev tun · ca, cert, key, dh · tls-auth ta.key 0 (oder tls-crypt) · server 10.8.0.0 255.255.255.0 · push \"route 192.168.1.0 255.255.255.0\" · keepalive 10 120 · persist-key, persist-tun"
+  - t: "Client"
+    v: "client · dev tun · proto udp · remote HOST 1194 · nobind · ca, cert, key · tls-auth ta.key 1 · Dateien auch inline: <ca> … </ca>"
+  - t: "PKI mit easy-rsa"
+    v: "./easyrsa init-pki · build-ca · gen-dh · build-server-full NAME nopass · build-client-full NAME nopass · revoke NAME · gen-crl, crl-verify im Server · openvpn --genkey secret ta.key"
+karten:
+  - f: "Welcher Port und welches Protokoll gelten für OpenVPN als Voreinstellung?"
+    a: ["1194/udp", "UDP 1194"]
+  - f: "Was unterscheidet dev tun von dev tap?"
+    a: ["tun leitet IP-Pakete (Layer 3), tap Ethernet-Rahmen (Layer 2)"]
+  - f: "Mit welcher Zeile schickt der Server dem Client eine Route?"
+    a: ["push \"route 192.168.1.0 255.255.255.0\""]
+  - f: "Welche Richtung steht hinter tls-auth ta.key beim Server und beim Client?"
+    a: ["Server 0, Client 1"]
+  - f: "Welche Unit startet /etc/openvpn/server/werkstatt.conf?"
+    a: ["openvpn-server@werkstatt", "openvpn-server@werkstatt.service"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Reihenfolge from '../components/Reihenfolge.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Sabine aus dem Einkauf arbeitet zwei Tage die Woche zu Hause und braucht dann den Bestandsserver im Labornetz. Ports ins Internet zu öffnen, kommt nicht in Frage. Die CA für ein VPN hat Max mit easy-rsa schon in /etc/openvpn/easy-rsa angelegt, mit Zertifikaten für werkstatt und für sein eigenes Notebook. **Deine Mission: Richte auf werkstatt einen OpenVPN-Server ein, stell Sabine ein Zertifikat aus und bau ihr ein Profil, mit dem sie das Labornetz erreicht.** Das ist Lernziel 212.5 (Gewicht 2).
+
+## Wie OpenVPN arbeitet
+
+<Karte nr={1} titel="Tunnel über TLS">
+OpenVPN baut einen verschlüsselten Tunnel über **eine** UDP- oder TCP-Verbindung, normalerweise **UDP 1194**. Auf beiden Seiten entsteht eine virtuelle Schnittstelle:
+
+- **dev tun**: Punkt-zu-Punkt für IP-Pakete (Layer 3). Der übliche Fall.
+- **dev tap**: virtuelles Ethernet (Layer 2), nötig für Broadcasts oder Bridging.
+
+Die Gegenstellen weisen sich mit **Zertifikaten** einer gemeinsamen CA aus. Der Server braucht ca.crt, sein Zertifikat, seinen privaten Schlüssel und DH-Parameter. Jeder Client bekommt ein eigenes Zertifikat, damit du einzelne Geräte sperren kannst (revoke, CRL). Ein gemeinsamer Schlüssel **ta.key** für tls-auth (oder tls-crypt) signiert schon das erste Paket. Ohne ihn antwortet der Server Unbekannten gar nicht, ein Portscan sieht dann nichts.
+
+Mit `server 10.8.0.0 255.255.255.0` bekommt der Server 10.8.0.1, die Clients Adressen dahinter. `push "route 192.168.1.0 255.255.255.0"` sagt jedem Client, dass das Labornetz durch den Tunnel geht. Damit die Antworten aus dem Labornetz zurückfinden, leitet werkstatt weiter (ip_forward) und maskiert bei Bedarf 10.8.0.0/24 wie in Mission 13.1.
+
+Auf Debian und Red Hat startet systemd eine Instanz je Datei: /etc/openvpn/server/werkstatt.conf läuft als `openvpn-server@werkstatt`, /etc/openvpn/client/NAME.conf als `openvpn-client@NAME`. Die ältere Unit `openvpn@NAME` liest /etc/openvpn/NAME.conf. Auf Red Hat kommt OpenVPN aus EPEL.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: OpenVPN" fragen={[
+  { frage: 'Warum bekommt jeder Client ein eigenes Zertifikat?', richtig: 'Damit sich ein verlorenes Gerät einzeln sperren lässt', falsch: ['Weil OpenVPN pro Zertifikat nur eine Verbindung erlaubt', 'Weil die CA sonst keine DH-Parameter erzeugen kann'], erklaerung: 'easyrsa revoke und gen-crl, im Server dann crl-verify.' },
+  { frage: 'Welche Datei liest die Unit openvpn-server@werkstatt?', richtig: '/etc/openvpn/server/werkstatt.conf', falsch: ['/etc/openvpn/werkstatt.ovpn', '/etc/openvpn/client/werkstatt.conf'], erklaerung: 'openvpn@werkstatt liest /etc/openvpn/werkstatt.conf, openvpn-client@ das Verzeichnis client.' },
+]} />
+
+<Reihenfolge id="reihe" titel="Reihenfolge: Vom leeren Server zum Tunnel" aufgabe="Bring die Schritte in die richtige Reihenfolge." schritte={[
+  'easyrsa init-pki und build-ca',
+  'easyrsa build-server-full werkstatt nopass und gen-dh',
+  'openvpn --genkey secret ta.key',
+  'server.conf schreiben und openvpn-server@werkstatt starten',
+  'easyrsa build-client-full sabine nopass',
+  'Profil mit ca.crt, sabine.crt, sabine.key und ta.key übergeben',
+]} />
+
+## Konfiguration
+
+<Karte nr={2} titel="Server und Client">
+```
+# /etc/openvpn/server/werkstatt.conf
+port 1194
+proto udp
+dev tun
+ca   /etc/openvpn/easy-rsa/pki/ca.crt
+cert /etc/openvpn/easy-rsa/pki/issued/werkstatt.crt
+key  /etc/openvpn/easy-rsa/pki/private/werkstatt.key
+dh   /etc/openvpn/easy-rsa/pki/dh.pem
+tls-auth ta.key 0
+server 10.8.0.0 255.255.255.0
+push "route 192.168.1.0 255.255.255.0"
+keepalive 10 120
+persist-key
+persist-tun
+```
+
+Relative Pfade gelten ab dem Verzeichnis der Datei (hier /etc/openvpn/server).
+
+```
+# sabine.ovpn
+client
+dev tun
+proto udp
+remote werkstatt.lab.example.org 1194
+nobind
+ca ca.crt
+cert sabine.crt
+key sabine.key
+tls-auth ta.key 1
+```
+
+Die Zahl hinter tls-auth ist die Richtung: **0 beim Server, 1 beim Client**. Statt einzelner Dateien darf ein Profil sie auch enthalten: `<ca> … </ca>`, `<cert>`, `<key>`, `<tls-auth>` mit `key-direction 1`. Das ist praktisch für den Versand, macht das Profil aber so geheim wie den Schlüssel.
+
+Fehler zeigt das Journal: `journalctl -u openvpn-server@werkstatt`. `Options error: --dh fails with '…': No such file or directory` heißt, ein Pfad stimmt nicht. Hängt der Client bei `TLS key negotiation failed to occur within 60 seconds`, kommt kein Paket an: Firewall, falscher Port oder ein ta.key, der nicht passt.
+</Karte>
+
+<Merke>UDP 1194, dev tun (Layer 3) oder tap (Layer 2). Server: ca, cert, key, dh, tls-auth ta.key 0, server 10.8.0.0 255.255.255.0, push "route …". Client: client, remote, ca, cert, key, tls-auth ta.key 1. /etc/openvpn/server/NAME.conf = openvpn-server@NAME. Zertifikate mit easyrsa build-client-full NAME nopass, sperren mit revoke und gen-crl.</Merke>
+
+<Lueckentext id="luecke" titel="Lückentext: Sabines Profil" aufgabe="Ergänze das Clientprofil."
+  code={`___
+dev tun
+proto udp
+___ werkstatt.lab.example.org 1194
+nobind
+ca ca.crt
+cert sabine.crt
+key sabine.key
+tls-auth ta.key ___`}
+  luecken={[
+    { loesungen: ['client'] },
+    { loesungen: ['remote'] },
+    { loesungen: ['1'] },
+  ]} />
+
+<Terminal id="vpn" titel="Terminal: VPN für Sabine" welt={{ schutz: { vpn: true } }} aufgaben={[
+  { text: 'Installiere openvpn und easy-rsa und sieh nach, welche Zertifikate die CA schon ausgestellt hat.', befehl: '^ls .*pki(/issued)?/?$', zustand: 'paket:openvpn=an', frage: 'Für wen außer werkstatt gibt es schon ein Zertifikat?', antwort: ['max', 'max.crt'] },
+  { text: 'Erzeug den Schlüssel für tls-auth als /etc/openvpn/server/ta.key.', zustand: 'da:/etc/openvpn/server/ta.key' },
+  { text: 'Schreib /etc/openvpn/server/werkstatt.conf mit dem Netz 10.8.0.0/24, tls-auth und einer Route ins Labornetz für die Clients. Starte den Server und aktiviere ihn für den Systemstart.', zustand: 'vpn:laeuft:werkstatt && datei:/etc/openvpn/server/werkstatt.conf~push "route 192\\.168\\.1\\.0 255\\.255\\.255\\.0"' },
+  { text: 'Stell mit easyrsa ein Zertifikat ohne Passphrase für sabine aus.', zustand: 'da:/etc/openvpn/easy-rsa/pki/issued/sabine.crt && da:/etc/openvpn/easy-rsa/pki/private/sabine.key' },
+  { text: 'Bau in ~/vpn das Profil sabine.ovpn mit allen Dateien, die Sabine braucht, sodass sie sich verbinden kann und die Route ins Labornetz bekommt.', zustand: 'vpnclient(datei=/home/lena/vpn/sabine.ovpn)=ok && vpnclient(datei=/home/lena/vpn/sabine.ovpn)~route 192\\.168\\.1\\.0' },
+  { text: 'Schließ werkstatt ab: Loopback, Antworten, SSH und OpenVPN erlauben, Rest an INPUT verwerfen. Sabines Verbindung muss weiter klappen.', zustand: 'iptpolicy:filter:INPUT=DROP && fw(von=192.168.1.41,dport=22)=ACCEPT && fw(von=192.168.1.41,dport=80)=DROP && vpnclient(datei=/home/lena/vpn/sabine.ovpn)=ok' },
+]} />
+
+<Labor id="labor" titel="Labor: OpenVPN zwischen zwei VMs"
+  aufgabe="Bau in einer Debian-VM mit easy-rsa eine CA, starte einen OpenVPN-Server und verbinde eine zweite VM als Client."
+  befehl={"sudo apt install -y openvpn easy-rsa\nmake-cadir ~/ca && cd ~/ca\n./easyrsa init-pki && ./easyrsa build-ca nopass\n./easyrsa build-server-full server nopass && ./easyrsa build-client-full vm2 nopass && ./easyrsa gen-dh\n# server.conf wie in der Mission nach /etc/openvpn/server/\nsudo systemctl start openvpn-server@server\n# auf vm2 mit dem Profil:\nsudo openvpn --config vm2.ovpn"}
+  muster={["Initialization Sequence Completed"]}
+  erfolg="Der Client meldet einen fertigen Tunnel." />
+
+<Hinweis titel="Prüfungstipp">
+Die Lernziele 212.5 nennen nur /etc/openvpn/ und openvpn. Erwartet wird, dass du Server und Client konfigurieren kannst: Zertifikate, dev tun/tap, server, push, remote und der Port 1194.
+</Hinweis>
+
+<Quiz id="k2" titel="Abschluss" fragen={[
+  { frage: 'Der Client meldet „TLS key negotiation failed to occur within 60 seconds“. Was prüfst du zuerst?', richtig: 'Ob die Firewall des Servers UDP 1194 durchlässt und ta.key mit der richtigen Richtung passt', falsch: ['Ob die DH-Parameter des Clients aktuell sind', 'Ob dev tap statt dev tun eingestellt ist'], erklaerung: 'Der Client bekommt keine Antwort. DH-Parameter braucht nur der Server.' },
+  { frage: 'Welche Zeile im Server sorgt dafür, dass Clients das Labornetz durch den Tunnel erreichen?', richtig: 'push "route 192.168.1.0 255.255.255.0"', falsch: ['route 10.8.0.0 255.255.255.0', 'remote 192.168.1.0 1194'], erklaerung: 'push schickt dem Client Optionen, hier eine Route.' },
+]} />
