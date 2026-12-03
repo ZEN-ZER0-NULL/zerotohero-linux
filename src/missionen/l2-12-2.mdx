@@ -1,0 +1,167 @@
+---
+id: l2-12-2
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: relay
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Zuständigkeit"
+    v: "mydestination: lokal zustellen · virtual_alias_domains: umschreiben · relay_domains: weiterleiten für andere · alles andere: nur für erlaubte Clients (Relay)"
+  - t: "Relay-Regeln"
+    v: "mynetworks = 127.0.0.0/8 … 192.168.1.0/24 · smtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated reject_unauth_destination · defer_unauth_destination antwortet 454 statt 554"
+  - t: "Annahme"
+    v: "inet_interfaces = all | loopback-only · smtpd_banner · disable_vrfy_command · 550 5.1.1 User unknown in local recipient table"
+  - t: "SMTP von Hand"
+    v: "printf 'EHLO x\\nMAIL FROM:<a@b>\\nRCPT TO:<c@d>\\nDATA\\nSubject: t\\n\\ntext\\n.\\nQUIT\\n' | nc localhost 25 · mailq · postsuper -d ID|ALL · postqueue -f"
+karten:
+  - f: "Welcher Parameter legt fest, für welche Domains Postfix selbst zustellt?"
+    a: ["mydestination"]
+  - f: "Welcher Parameter nennt die Netze, deren Clients über Postfix weiterleiten dürfen?"
+    a: ["mynetworks"]
+  - f: "Welche Restriktion lehnt Weiterleitung für fremde Ziele endgültig ab?"
+    a: ["reject_unauth_destination"]
+  - f: "Mit welchem Code antwortet Postfix bei defer_unauth_destination?"
+    a: ["454", "454 4.7.1"]
+  - f: "Wie löschst du alle Mails aus der Postfix-Warteschlange?"
+    a: ["postsuper -d ALL", "sudo postsuper -d ALL"]
+  - f: "Wie heißt ein Server, der Mails beliebiger Absender an beliebige Ziele weiterleitet?"
+    a: ["Open Relay", "offenes Relay"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Max' Bestellung hängt fest: Postfix auf werkstatt lässt seinen Rechner nicht weiterleiten. Gleichzeitig sollen Lieferanten an lena@lab.example.org schreiben können, und aus dem Internet darf auf keinen Fall jemand werkstatt als Schleuder für Spam benutzen. **Deine Mission: Bring Postfix bei, für wen er zuständig ist und wer über ihn weiterleiten darf, und prüf das Ergebnis mit einem SMTP-Dialog von Hand.** Lernziel 211.1.
+
+## Zuständig oder Relay?
+
+<Karte nr={1} titel="Wohin gehört ein Empfänger?">
+Für jede Empfängeradresse entscheidet Postfix nach der Domain:
+
+| Domain steht in … | Postfix … |
+|---|---|
+| **mydestination** | stellt lokal zu (Benutzer aus /etc/passwd und Aliase) |
+| **virtual_alias_domains** | schreibt die Adresse über virtual_alias_maps um |
+| **relay_domains** | nimmt an und leitet an den zuständigen Server weiter |
+| nirgends | **Relay**: nur erlaubt, wenn der Client es darf |
+
+Debian schreibt bei „Internet Site“ den Rechnernamen in mydestination, aber nicht die Domain:
+
+```
+mydestination = $myhostname, werkstatt.lab.example.org, werkstatt, localhost.localdomain, localhost
+```
+
+Eine Mail an lena@lab.example.org ist für werkstatt also fremd. Zeigt der MX-Eintrag von lab.example.org auf werkstatt selbst, bricht Postfix mit *mail for lab.example.org loops back to myself* ab. Abhilfe: `$mydomain` in mydestination aufnehmen. **mydomain** ist der Rechnername ohne den ersten Teil, **myorigin** die Domain, die Postfix an Absender ohne Domain hängt (Debian: Inhalt von /etc/mailname).
+
+Für lokale Empfänger prüft smtpd schon beim RCPT, ob es sie gibt (local_recipient_maps). Unbekannte lehnt er mit `550 5.1.1 … User unknown in local recipient table` ab, statt die Mail erst anzunehmen und dann zurückzuschicken.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Zuständigkeit" fragen={[
+  { frage: 'mydestination enthält $myhostname, localhost. Ein Lieferant schickt an lena@lab.example.org, der MX von lab.example.org zeigt auf werkstatt. Was passiert?', richtig: 'Postfix hält die Domain für fremd und meldet „loops back to myself“', falsch: ['Postfix stellt an lena zu, weil der MX auf ihn zeigt', 'Postfix leitet an den MX weiter und die Mail kreist ewig'], erklaerung: 'Zuständig ist Postfix nur für Domains in mydestination (oder virtuelle). Der MX-Eintrag allein reicht nicht.' },
+  { frage: 'Was ist ein Open Relay?', richtig: 'Ein MTA, der Mails beliebiger Clients an beliebige fremde Domains weiterleitet', falsch: ['Ein MTA, der auf allen Schnittstellen lauscht', 'Ein MTA ohne TLS'], erklaerung: 'Open Relays werden schnell für Spam missbraucht und landen auf Sperrlisten.' },
+]} />
+
+<Karte nr={2} titel="Wer darf weiterleiten?">
+Über fremde Ziele entscheidet **smtpd_relay_restrictions**. Postfix prüft die Einträge von links nach rechts, der erste, der zutrifft, gilt:
+
+```
+mynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128 192.168.1.0/24
+smtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated reject_unauth_destination
+```
+
+| Eintrag | Wirkung |
+|---|---|
+| **permit_mynetworks** | Client-Adresse in mynetworks: erlauben |
+| **permit_sasl_authenticated** | Client hat sich per SMTP AUTH angemeldet: erlauben |
+| **reject_unauth_destination** | Ziel ist nicht zuständig: `554 5.7.1 Relay access denied` |
+| **defer_unauth_destination** | wie oben, aber `454 4.7.1` (vorübergehend) |
+
+Debian setzt defer_unauth_destination. Das ist bequem beim Einrichten, denn ein Fehler kostet keine Mails. Im Betrieb ist reject_unauth_destination die übliche Wahl. Steht in mynetworks nichts, gilt **mynetworks_style** (seit compatibility_level 2: host, also nur der Rechner selbst).
+
+**smtpd_recipient_restrictions** prüft danach weitere Regeln zum Empfänger (etwa reject_non_fqdn_recipient). Fehlt in beiden Listen jede Regel gegen Relay, verweigert Postfix die Arbeit mit *451 4.3.5 Server configuration error*.
+
+**inet_interfaces** legt fest, wo smtpd lauscht: all, loopback-only oder einzelne Adressen. Mit loopback-only erreicht kein anderer Rechner Port 25. Eine Änderung an inet_interfaces braucht einen Neustart (systemctl restart postfix), reload genügt dafür nicht.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Antworten von Postfix" aufgabe="Ordne jeder Antwort ihre Ursache zu." paare={[
+  { links: '554 5.7.1 Relay access denied', rechts: 'fremder Client, fremdes Ziel, reject_unauth_destination' },
+  { links: '454 4.7.1 Relay access denied', rechts: 'fremder Client, fremdes Ziel, defer_unauth_destination' },
+  { links: '550 5.1.1 User unknown in local recipient table', rechts: 'Domain lokal, aber kein solcher Benutzer oder Alias' },
+  { links: '250 2.1.5 Ok', rechts: 'Empfänger angenommen' },
+  { links: '502 5.5.2 Error: command not recognized', rechts: 'Tippfehler im SMTP-Befehl' },
+]} extra={['Mail größer als message_size_limit']} />
+
+<Karte nr={3} titel="SMTP von Hand und die Warteschlange">
+Der SMTP-Dialog ist Klartext. Mit telnet oder nc kannst du ihn selbst führen. Im Simulator gibst du die Zeilen über die Standardeingabe:
+
+```
+printf 'EHLO werkstatt\nMAIL FROM:<lena@lab.example.org>\nRCPT TO:<max@lab.example.org>\nDATA\nSubject: Test\n\nHallo Max\n.\nQUIT\n' | nc localhost 25
+```
+
+| Befehl | Antwort |
+|---|---|
+| EHLO name | 250 und die Liste der Erweiterungen (SIZE, STARTTLS, …) |
+| MAIL FROM:&lt;adr&gt; | 250 2.1.0 Ok |
+| RCPT TO:&lt;adr&gt; | 250 2.1.5 Ok oder Ablehnung |
+| DATA | 354, dann Kopf, Leerzeile, Text und eine Zeile mit nur einem Punkt |
+| QUIT | 221 2.0.0 Bye |
+
+MAIL FROM und RCPT TO bilden den **Umschlag** (envelope). Die Zeilen From: und To: im Kopf sind davon unabhängig.
+
+Verzögerte Mails zeigt **mailq** (gleich: `postqueue -p`, `sendmail -bp`). `postqueue -f` oder `postfix flush` versucht sie sofort erneut, `postsuper -d ID` löscht eine, `postsuper -d ALL` alle. postsuper braucht root.
+</Karte>
+
+<Merke>Zuständig ist Postfix für mydestination (lokal), virtual_alias_domains und relay_domains. Für alles andere entscheidet smtpd_relay_restrictions: permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination. 4xx heißt später erneut, 5xx endgültig. Nach Änderungen postfix reload, bei inet_interfaces ein Neustart. Warteschlange: mailq, postqueue -f, postsuper -d.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Relay" fragen={[
+  { frage: 'smtpd_relay_restrictions = permit_mynetworks reject_unauth_destination, mynetworks = 127.0.0.0/8. Ein Rechner aus 192.168.1.0/24 schickt an bob@example.com. Antwort?', richtig: '554 5.7.1 Relay access denied', falsch: ['250 2.1.5 Ok, weil das Labornetz privat ist', '550 5.1.1 User unknown in local recipient table'], erklaerung: 'Das Labornetz steht nicht in mynetworks, das Ziel ist fremd.' },
+  { frage: 'Warum ist permit_mynetworks mit mynetworks = 0.0.0.0/0 gefährlich?', richtig: 'Jeder Rechner im Internet darf dann weiterleiten, werkstatt wird ein Open Relay', falsch: ['Postfix lauscht dann nur noch auf IPv4', 'Lokale Benutzer bekommen keine Mails mehr'], erklaerung: '0.0.0.0/0 umfasst alle IPv4-Adressen.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Relay-Regeln" aufgabe="Ergänze main.cf für werkstatt."
+  code={`mydestination = $myhostname, ___, werkstatt, localhost
+mynetworks = 127.0.0.0/8 [::1]/128 ___
+smtpd_relay_restrictions = ___ permit_sasl_authenticated ___
+inet_interfaces = ___`}
+  luecken={[
+    { loesungen: ['$mydomain', 'lab.example.org'] },
+    { loesungen: ['192.168.1.0/24'] },
+    { loesungen: ['permit_mynetworks'] },
+    { loesungen: ['reject_unauth_destination'] },
+    { loesungen: ['all'] },
+  ]} />
+
+<Terminal id="relay" titel="Terminal: Relay auf werkstatt" welt={{ mail: { postfix: true } }} aufgaben={[
+  { text: 'Max auf max-pc (192.168.1.41) soll über werkstatt an fremde Domains schicken dürfen. Sein Mailprogramm versucht es nach jedem reload erneut.', zustand: 'smtp(von=192.168.1.41,an=bestellung@lieferant.example)=250 && postfix:geladen' },
+  { text: 'Rechner aus dem Internet (etwa 203.0.113.50) sollen beim Weiterleiten eine endgültige Absage bekommen, keine vorübergehende.', zustand: 'smtp(von=203.0.113.50,an=bob@example.com)=554 && smtp(von=192.168.1.41,an=bob@example.com)=250 && postfix:geladen' },
+  { text: 'Lieferanten aus dem Internet sollen an lena@lab.example.org schreiben können, unbekannte Empfänger dieser Domain lehnt Postfix ab.', zustand: 'smtp(von=203.0.113.50,an=lena@lab.example.org)=250 && smtp(von=203.0.113.50,an=niemand@lab.example.org)=550 && postfix:geladen' },
+  { text: 'Schick per nc einen SMTP-Dialog an localhost Port 25: von lena@lab.example.org an max@lab.example.org, mit Betreff und Text.', befehl: '\\| *(nc|netcat|telnet) (localhost|127\\.0\\.0\\.1|werkstatt\\S*) 25$', zustand: 'post:max~[Ss]ubject: ', frage: 'Welche Antwort gibt Postfix auf die Zeile mit dem einzelnen Punkt (die ersten drei Zeichen)?', antwort: ['250'] },
+  { text: 'Schau in die Warteschlange.', befehl: '^(mailq|postqueue -p|sendmail -bp)$', frage: 'An welche Adresse hängt Max\' Bestellung fest?', antwort: ['bestellung@lieferant.example'] },
+  { text: 'Der Lieferant ist ohnehin nur telefonisch erreichbar. Lösch die Mail aus der Warteschlange.', zustand: 'pfqueue:leer' },
+]} />
+
+<Labor id="labor" titel="Labor: Relay testen"
+  aufgabe="Setz in einer VM mit Postfix smtpd_relay_restrictions auf reject_unauth_destination und versuch von einer zweiten VM aus an eine fremde Domain zu schicken. Füge die Ablehnung aus mail.log ein."
+  befehl={"sudo postconf -e 'smtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated reject_unauth_destination'\nsudo postfix reload\n# auf der zweiten VM:\nswaks --to test@example.com --server IP-DER-ERSTEN-VM\n# auf der ersten VM:\nsudo grep 'Relay access denied' /var/log/mail.log | tail -1"}
+  muster={["Relay access denied", "554 5.7.1"]}
+  erfolg="554 5.7.1 zeigt die endgültige Ablehnung durch reject_unauth_destination." />
+
+<Hinweis titel="Prüfungstipp">
+Unterscheide mydestination (wofür bin ich das Ziel?) von mynetworks (wem vertraue ich?) und relay_domains (für wen leite ich weiter?). Ältere Anleitungen schreiben reject_unauth_destination in smtpd_recipient_restrictions. Das wirkt genauso, seit Postfix 2.10 gibt es dafür aber smtpd_relay_restrictions.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welche Einstellung sorgt dafür, dass nur Programme auf werkstatt selbst Port 25 erreichen?', richtig: 'inet_interfaces = loopback-only', falsch: ['mynetworks = 127.0.0.0/8', 'mydestination = localhost'], erklaerung: 'mynetworks regelt das Weiterleiten, inet_interfaces, wo smtpd überhaupt lauscht.' },
+  { frage: 'Mit welchem Befehl versucht Postfix alle verzögerten Mails sofort erneut zuzustellen?', richtig: 'postqueue -f', falsch: ['postsuper -r ALL', 'postfix check'], erklaerung: 'postqueue -f entspricht sendmail -q und postfix flush.' },
+  { frage: 'Im SMTP-Dialog lautet MAIL FROM:<chef@lager.example.org>, im Kopf steht From: Lena <lena@lab.example.org>. Welche Adresse bekommt eine Fehlermeldung, wenn die Zustellung scheitert?', richtig: 'chef@lager.example.org aus dem Umschlag', falsch: ['lena@lab.example.org aus dem Kopf', 'postmaster der empfangenden Domain'], erklaerung: 'Bounces gehen an den Absender im Umschlag (Return-Path).' },
+]} />

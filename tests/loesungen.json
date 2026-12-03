@@ -4169,5 +4169,153 @@
   "antworten": [
    "4"
   ]
+ },
+ "l2-12-1/postfix": {
+  "befehle": [
+   "postconf -n",
+   "postconf -d message_size_limit",
+   "sudo postfix status",
+   "swaks --to lena@localhost --server localhost",
+   "sudo grep max-pc /var/log/mail.log",
+   "dpkg -S /usr/sbin/sendmail"
+  ],
+  "antworten": [
+   "all",
+   "10240000",
+   "454",
+   "postfix"
+  ]
+ },
+ "l2-12-2/relay": {
+  "befehle": [
+   "sudo postconf -e 'mynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128 192.168.1.0/24'",
+   "sudo postfix reload",
+   "sudo postconf -e 'smtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated reject_unauth_destination'",
+   "sudo postconf -e 'mydestination = $myhostname, $mydomain, werkstatt, localhost.localdomain, localhost'",
+   "sudo postfix reload",
+   "printf 'EHLO werkstatt\\nMAIL FROM:<lena@lab.example.org>\\nRCPT TO:<max@lab.example.org>\\nDATA\\nSubject: Test\\n\\nHallo Max\\n.\\nQUIT\\n' | nc localhost 25",
+   "mailq",
+   "sudo postsuper -d ALL"
+  ],
+  "antworten": [
+   "250",
+   "bestellung@lieferant.example"
+  ]
+ },
+ "l2-12-3/postfaecher": {
+  "befehle": [
+   "echo 'root: lena' | sudo tee -a /etc/aliases",
+   "echo 'lager: tom, anna' | sudo tee -a /etc/aliases",
+   "sudo newaliases",
+   "printf 'info@lager.example.org      tom\\nversand@lager.example.org   tom, max\\n' | sudo tee /etc/postfix/virtual",
+   "sudo postmap /etc/postfix/virtual",
+   "sudo postconf -e virtual_alias_domains=lager.example.org virtual_alias_maps=hash:/etc/postfix/virtual",
+   "sudo postfix reload",
+   "postmap -q versand@lager.example.org hash:/etc/postfix/virtual",
+   "sudo postconf -e home_mailbox=Maildir/",
+   "sudo postfix reload",
+   "echo Hallo | mail -s Test tom",
+   "sudo postconf -e message_size_limit=2097152",
+   "sudo postfix reload"
+  ],
+  "antworten": [
+   "tom, max"
+  ]
+ },
+ "l2-12-4/tls": {
+  "befehle": [
+   "swaks --to lena@lab.example.org --server localhost --tls",
+   "sudo openssl req -x509 -newkey rsa:2048 -noenc -days 365 -keyout /etc/postfix/werkstatt.key -out /etc/postfix/werkstatt.crt -subj /CN=werkstatt.lab.example.org",
+   "sudo postconf -e smtpd_tls_cert_file=/etc/postfix/werkstatt.crt smtpd_tls_key_file=/etc/postfix/werkstatt.key",
+   "sudo postfix reload",
+   "sudo sed -i 's/^#submission inet/submission inet/; s/^#  -o smtpd_tls_security_level=encrypt/  -o smtpd_tls_security_level=encrypt/' /etc/postfix/master.cf",
+   "sudo postfix reload",
+   "echo Test | mail -s Test bob@example.com",
+   "mailq",
+   "sudo postconf -e 'relayhost = [smtp.provider.example]:587'",
+   "sudo postfix reload",
+   "sudo postqueue -f"
+  ],
+  "antworten": [
+   "STARTTLS",
+   "MX"
+  ]
+ },
+ "l2-12-5/sieve": {
+  "befehle": [
+   "grep -i list-id ~/mails/*.eml",
+   "mkdir -p ~/sieve",
+   "printf 'require [\"fileinto\", \"copy\", \"vacation\"];\\nif header :contains \"subject\" \"Rechnung\" {\\n  fileinto \"Rechnungen\";\\n}\\n' > ~/sieve/filter.sieve",
+   "printf 'require [\"fileinto\", \"copy\", \"vacation\"];\\nif header :is \"x-spam-flag\" \"YES\" {\\n  discard;\\n  stop;\\n}\\nif header :contains \"subject\" \"Rechnung\" {\\n  fileinto \"Rechnungen\";\\n} elsif exists \"list-id\" {\\n  fileinto \"Newsletter\";\\n}\\n' > ~/sieve/filter.sieve",
+   "printf 'if address :is \"from\" \"max@lab.example.org\" {\\n  redirect :copy \"anna@lab.example.org\";\\n}\\n' >> ~/sieve/filter.sieve",
+   "printf 'vacation :days 7 :subject \"Abwesend\" \"Ich bin bis zum 7. Dezember nicht im Haus.\";\\n' >> ~/sieve/filter.sieve",
+   "sievec ~/sieve/filter.sieve",
+   "sieve-test ~/sieve/filter.sieve ~/mails/rechnung.eml"
+  ],
+  "antworten": [
+   "List-Id",
+   "(none)"
+  ]
+ },
+ "l2-12-6/dovecot": {
+  "befehle": [
+   "sudo apt install -y dovecot-imapd dovecot-pop3d",
+   "doveconf -n",
+   "echo Hallo | mail -s Test lena",
+   "sudo sed -i 's|^mail_location = .*|mail_location = maildir:~/Maildir|' /etc/dovecot/conf.d/10-mail.conf",
+   "sudo systemctl reload dovecot",
+   "sudo doveadm auth test max passwort",
+   "sudo sed -i 's/^ssl = yes/ssl = required/' /etc/dovecot/conf.d/10-ssl.conf",
+   "sudo doveadm reload",
+   "printf 'a1 LOGIN lena geheim\\na2 SELECT INBOX\\na3 LOGOUT\\n' | nc localhost 143"
+  ],
+  "antworten": [
+   "passwd",
+   "user=max",
+   "1"
+  ]
+ },
+ "l2-12-7/lmtp": {
+  "befehle": [
+   "sudo apt install -y dovecot-lmtpd",
+   "sudo sed -i 's|  unix_listener lmtp {|  unix_listener /var/spool/postfix/private/dovecot-lmtp {\\n    mode = 0600\\n    user = postfix\\n    group = postfix|' /etc/dovecot/conf.d/10-master.conf",
+   "sudo systemctl reload dovecot",
+   "sudo postconf -e mailbox_transport=lmtp:unix:private/dovecot-lmtp",
+   "sudo postfix reload",
+   "echo Test | mail -s Test lena",
+   "sudo sed -i 's/  #mail_plugins = $mail_plugins/  mail_plugins = $mail_plugins sieve/' /etc/dovecot/conf.d/20-lmtp.conf",
+   "sudo systemctl reload dovecot",
+   "mkdir -p ~/sieve",
+   "printf 'require \"fileinto\";\\nif header :contains \"subject\" \"Rechnung\" {\\n  fileinto \"Rechnungen\";\\n}\\n' > ~/sieve/filter.sieve",
+   "ln -s sieve/filter.sieve ~/.dovecot.sieve",
+   "sendmail lena < ~/mails/rechnung.eml",
+   "sudo tail -5 /var/log/mail.log",
+   "doveadm mailbox create Rechnungen",
+   "sendmail lena < ~/mails/rechnung.eml"
+  ],
+  "antworten": [
+   "INBOX"
+  ]
+ },
+ "l2-12-boss/dienstag": {
+  "befehle": [
+   "sudo tail /var/log/mail.log",
+   "sudo postconf -e smtpd_tls_security_level=may",
+   "sudo postmap /etc/postfix/virtual",
+   "sudo postfix reload",
+   "sudo sed -i 's|192.168.1.0/33|192.168.1.0/24|' /etc/postfix/main.cf",
+   "sudo postfix reload",
+   "journalctl -u dovecot -n 3",
+   "sudo sed -i 's/^mail_lokation/mail_location/' /etc/dovecot/conf.d/10-mail.conf",
+   "sudo systemctl start dovecot",
+   "sievec ~/sieve/filter.sieve",
+   "sed -i '1i require \"fileinto\";' ~/sieve/filter.sieve",
+   "doveadm mailbox create Rechnungen",
+   "sed -i 's/x-spam-status/x-spam-flag/' ~/sieve/filter.sieve",
+   "sieve-test ~/sieve/filter.sieve ~/mails/werbung.eml"
+  ],
+  "antworten": [
+   "maybe"
+  ]
  }
 }

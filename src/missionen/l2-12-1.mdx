@@ -1,0 +1,185 @@
+---
+id: l2-12-1
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: postfix
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Rollen"
+    v: "MUA (Thunderbird, mutt, mail) → MSA/MTA (Postfix, Exim, Sendmail) → MDA (local, Dovecot LDA/LMTP, procmail) → Postfach → IMAP/POP3 (Dovecot, Courier)"
+  - t: "Postfix-Dateien"
+    v: "/etc/postfix/main.cf (Parameter) · /etc/postfix/master.cf (Dienste) · /var/spool/postfix (Warteschlangen) · /etc/aliases · /var/log/mail.log (Debian) bzw. /var/log/maillog (Red Hat)"
+  - t: "Befehle"
+    v: "postconf -n · postconf -d NAME · postconf NAME · postfix check · postfix status · postfix reload · mailq · sendmail -bp · swaks --to ADR --server localhost"
+  - t: "Logzeile"
+    v: "smtpd: connect from … · smtpd: ID: client=… · cleanup: message-id=… · qmgr: from=…, nrcpt=… · local: to=…, status=sent (delivered to mailbox) · NOQUEUE: reject: RCPT … 454 4.7.1 Relay access denied"
+karten:
+  - f: "Wie heißt das Programm, das eine Mail in ein Postfach schreibt?"
+    a: ["MDA", "Mail Delivery Agent"]
+  - f: "In welcher Datei stehen die Parameter von Postfix?"
+    a: ["/etc/postfix/main.cf", "main.cf"]
+  - f: "Welcher Befehl zeigt nur die Postfix-Parameter, die in main.cf gesetzt sind?"
+    a: ["postconf -n"]
+  - f: "Welcher Postfix-Dienst nimmt Mails per SMTP an?"
+    a: ["smtpd"]
+  - f: "Welcher Befehl zeigt die Warteschlange im Stil von Sendmail?"
+    a: ["mailq", "sendmail -bp", "postqueue -p"]
+  - f: "Wo schreibt Postfix auf Debian sein Protokoll hin?"
+    a: ["/var/log/mail.log", "mail.log"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Bisher hat werkstatt nur Systemmeldungen an root verschickt. Jetzt soll der Rechner der Mailserver für das Labor werden: Max will Bestellungen direkt aus seinem Mailprogramm auf max-pc verschicken, und die Lieferanten sollen an Adressen unter lab.example.org schreiben können. Bei der Installation von Postfix hat Lena „Internet Site“ gewählt. **Deine Mission: Lerne Postfix auf werkstatt kennen, lies seine Konfiguration und sein Protokoll und schick die erste Testmail.** Lernziel 211.1.
+
+## Wer transportiert eine Mail?
+
+<Karte nr={1} titel="MUA, MTA, MDA">
+Eine Mail geht durch mehrere Programme mit festen Rollen:
+
+| Rolle | Aufgabe | Beispiele |
+|---|---|---|
+| **MUA** (Mail User Agent) | schreiben, lesen | Thunderbird, mutt, mail |
+| **MSA/MTA** (Mail Submission/Transfer Agent) | annehmen, weiterleiten per SMTP | **Postfix**, **Exim**, **Sendmail** |
+| **MDA** (Mail Delivery Agent) | ins Postfach schreiben, filtern | local von Postfix, Dovecot LDA/LMTP, procmail |
+| IMAP/POP3-Server | Postfach an den MUA ausliefern | **Dovecot**, Courier |
+
+Ein MUA schickt die Mail per SMTP an den MTA seines Netzes, meist auf Port 587 (Submission) oder 25. Der MTA sucht im DNS den **MX-Eintrag** der Zieldomain und gibt die Mail an den dortigen MTA weiter. Der übergibt sie einem MDA, der sie ins Postfach legt. Der Empfänger holt sie mit IMAP (Port 143, mit TLS 993) oder POP3 (110, mit TLS 995).
+
+**Sendmail** ist der älteste der drei MTAs: ein großes Programm, das als root läuft und seine Konfiguration sendmail.cf aus m4-Makros erzeugt. **Exim** ist auf Debian lange der Standard gewesen (exim4, Konfiguration in /etc/exim4) und ebenfalls ein einzelnes Programm. **Postfix** wurde als sicherer Ersatz für Sendmail geschrieben und besteht aus vielen kleinen Diensten mit wenig Rechten. Alle drei bringen ein Programm **/usr/sbin/sendmail** mit den alten Optionen mit, damit Skripte und cron weiter funktionieren.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Rollen" fragen={[
+  { frage: 'Dovecot legt per LMTP eine Mail im Maildir von Lena ab. Welche Rolle hat Dovecot dabei?', richtig: 'MDA', falsch: ['MUA', 'MTA'], erklaerung: 'Wer ins Postfach schreibt, ist der Mail Delivery Agent. Beim Abholen per IMAP ist Dovecot dagegen der Server für den MUA.' },
+  { frage: 'Warum liegt auch auf einem System mit Postfix ein Programm /usr/sbin/sendmail?', richtig: 'Postfix liefert es als Schnittstelle für Skripte und Programme, die Mails über sendmail einliefern', falsch: ['Es ist ein Rest von Sendmail, der bei der Installation von Postfix entfernt werden sollte', 'Postfix braucht Sendmail, um Mails an fremde Server zu übergeben'], erklaerung: 'Postfix, Exim und Sendmail bieten alle dieselbe Schnittstelle. Bei Postfix reicht sendmail die Mail an postdrop und pickup weiter.' },
+]} />
+
+## Postfix von innen
+
+<Karte nr={2} titel="Dienste, Dateien, Warteschlangen">
+Der Hauptprozess **master** startet nach Bedarf kleine Dienste, die in **/etc/postfix/master.cf** stehen:
+
+| Dienst | Aufgabe |
+|---|---|
+| **smtpd** | nimmt Mails per SMTP an und prüft die Regeln |
+| **pickup** | holt lokal eingelieferte Mails aus maildrop (sendmail, mail) |
+| **cleanup** | ergänzt fehlende Kopfzeilen, legt die Mail in die Warteschlange |
+| **qmgr** | verwaltet die Warteschlangen und verteilt an die Zusteller |
+| **local**, **virtual**, **smtp**, **lmtp** | liefern lokal, an virtuelle Postfächer, an fremde Server oder an Dovecot |
+
+Die Warteschlangen liegen unter **/var/spool/postfix**: maildrop, incoming, active, **deferred** (verzögert, wird regelmäßig erneut versucht) und hold. Jede Mail bekommt eine **Queue-ID** wie 4C1A39A157, die durch alle Logzeilen zu ihr führt.
+
+Die Einstellungen stehen in **/etc/postfix/main.cf** als `name = wert`. Eine Zeile, die mit Leerraum beginnt, setzt die vorige fort. `$name` setzt einen anderen Parameter ein. Steht ein Name zweimal in der Datei, gewinnt der letzte, und Postfix warnt mit *overriding earlier entry*. **postconf** liest und schreibt diese Datei:
+
+```
+postconf -n                    # nur was in main.cf steht
+postconf myhostname            # aktueller Wert
+postconf -d message_size_limit # Standardwert
+sudo postconf -e 'relayhost = [smtp.provider.example]:587'
+```
+
+**postfix check** prüft Konfiguration und Rechte, **postfix status** zeigt, ob der master läuft, **postfix reload** (oder systemctl reload postfix) lässt ihn main.cf und master.cf neu lesen. Ohne reload gilt eine Änderung nicht.
+
+Postfix protokolliert über syslog mit der Facility mail: auf Debian nach **/var/log/mail.log**, auf Red Hat nach **/var/log/maillog**. Mit `journalctl -u postfix@-` (Debian) bzw. `journalctl -u postfix` geht es auch.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Wer macht was?" aufgabe="Ordne jedem Teil von Postfix seine Aufgabe zu." paare={[
+  { links: 'smtpd', rechts: 'nimmt Verbindungen auf Port 25 an' },
+  { links: 'pickup', rechts: 'holt Mails, die mit sendmail eingeliefert wurden' },
+  { links: 'qmgr', rechts: 'verteilt Mails aus der Warteschlange an die Zusteller' },
+  { links: 'local', rechts: 'schreibt in /var/mail oder ein Maildir' },
+  { links: 'master.cf', rechts: 'legt fest, welche Dienste laufen' },
+  { links: 'main.cf', rechts: 'enthält die Parameter wie mydestination' },
+]} extra={['prüft Passwörter für IMAP']} />
+
+<Karte nr={3} titel="Das Protokoll lesen">
+Eine erfolgreiche Zustellung von localhost an lena sieht in mail.log so aus:
+
+```
+postfix/smtpd[4013]: connect from localhost[127.0.0.1]
+postfix/smtpd[4013]: 4C1A39A157: client=localhost[127.0.0.1]
+postfix/cleanup[4014]: 4C1A39A157: message-id=<…@werkstatt.lab.example.org>
+postfix/qmgr[1420]: 4C1A39A157: from=<lena@werkstatt>, size=412, nrcpt=1 (queue active)
+postfix/local[4015]: 4C1A39A157: to=<lena@localhost>, relay=local, delay=0.03, delays=0.01/0.01/0/0.01, dsn=2.0.0, status=sent (delivered to mailbox)
+postfix/qmgr[1420]: 4C1A39A157: removed
+postfix/smtpd[4013]: disconnect from localhost[127.0.0.1] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+```
+
+Lehnt smtpd einen Empfänger ab, bekommt die Mail keine ID:
+
+```
+NOQUEUE: reject: RCPT from max-pc.lab.example.org[192.168.1.41]: 454 4.7.1 <bestellung@lieferant.example>: Relay access denied; from=<max@lab.example.org> to=<bestellung@lieferant.example> proto=ESMTP helo=<max-pc>
+```
+
+Codes, die mit **4** beginnen, sind vorübergehend, der Absender versucht es später erneut. Codes mit **5** sind endgültig. `status=deferred` heißt: Die Mail bleibt in der Warteschlange. `status=bounced` heißt: Der Absender bekommt eine Fehlermeldung.
+
+Zum Testen eignet sich **swaks**, das den ganzen SMTP-Dialog zeigt (`<-` Server, `->` Client, `<**` Fehler):
+
+```
+swaks --to lena@localhost --server localhost
+```
+</Karte>
+
+<Merke>MUA schreibt, MTA transportiert, MDA legt ab. Postfix: master startet smtpd, pickup, cleanup, qmgr, local, smtp. main.cf für Parameter, master.cf für Dienste. postconf -n zeigt das Gesetzte, postconf -d die Vorgabe. Nach jeder Änderung postfix reload. Protokoll in /var/log/mail.log, jede Mail hat eine Queue-ID.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Postfix" fragen={[
+  { frage: 'Lena hängt mit echo eine zweite Zeile message_size_limit = 20000000 an main.cf an, die erste lautet 10240000. Welcher Wert gilt nach postfix reload?', richtig: '20000000, Postfix warnt aber mit „overriding earlier entry“', falsch: ['10240000, der erste Eintrag gewinnt', 'Keiner, postfix reload bricht mit einem Fehler ab'], erklaerung: 'Der letzte Eintrag gewinnt. postconf -e hätte die vorhandene Zeile ersetzt.' },
+  { frage: 'Im Protokoll steht „status=deferred (Host or domain name not found …)“. Was passiert mit der Mail?', richtig: 'Sie bleibt in der Warteschlange und wird später erneut versucht', falsch: ['Sie wird sofort an den Absender zurückgeschickt', 'Postfix löscht sie ohne Nachricht'], erklaerung: 'deferred heißt verzögert. Erst nach maximal_queue_lifetime (Vorgabe 5 Tage) gibt Postfix auf.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Erste Schritte" aufgabe="Ergänze die Befehle."
+  code={`# Was ist in main.cf gesetzt?
+postconf ___
+
+# Wie lautet der Standardwert?
+postconf ___ message_size_limit
+
+# Läuft Postfix, und gilt die neue Konfiguration?
+sudo postfix ___
+sudo postfix ___
+
+# Was hängt in der Warteschlange?
+___`}
+  luecken={[
+    { loesungen: ['-n'] },
+    { loesungen: ['-d'] },
+    { loesungen: ['status', 'check'] },
+    { loesungen: ['reload'] },
+    { loesungen: ['mailq', 'postqueue -p', 'sendmail -bp'] },
+  ]} />
+
+<Terminal id="postfix" titel="Terminal: Postfix auf werkstatt" welt={{ mail: { postfix: true } }} aufgaben={[
+  { text: 'Lass dir zeigen, welche Parameter Lena bei der Installation in main.cf bekommen hat.', befehl: '^postconf -n$', frage: 'Welcher Wert steht bei inet_interfaces?', antwort: ['all'] },
+  { text: 'Finde den Standardwert für die maximale Größe einer Mail.', befehl: '^postconf -d message_size_limit$|^postconf -d \\| grep message_size_limit$', frage: 'Wie viele Bytes darf eine Mail ohne eigene Einstellung haben?', antwort: ['10240000'] },
+  { text: 'Prüf, ob Postfix läuft.', befehl: '^postfix status$|^systemctl status postfix(@-)?(\\.service)?$' },
+  { text: 'Schick mit swaks eine Testmail an lena@localhost über den Server localhost.', zustand: 'maillog~to=<lena@localhost>.*status=sent', befehl: '^swaks ' },
+  { text: 'Max hat heute früh schon versucht, eine Bestellung zu verschicken. Such seinen Versuch im Protokoll.', befehl: '^(grep|tail|less|cat|more) .*/var/log/mail\\.log', frage: 'Mit welchem SMTP-Code hat Postfix Max abgewiesen?', antwort: ['454', '454 4.7.1'] },
+  { text: 'Finde heraus, zu welchem Paket /usr/sbin/sendmail auf werkstatt gehört.', befehl: '^dpkg -S /usr/sbin/sendmail$|^dpkg -S sendmail$', frage: 'Welches Paket ist es?', antwort: ['postfix'] },
+]} />
+
+<Labor id="labor" titel="Labor: Postfix in einer VM"
+  aufgabe="Installiere Postfix in einer Debian-VM als „Local only“ oder „Internet Site“, schick dir selbst eine Mail und zeig die Logzeile der Zustellung."
+  befehl={"sudo apt install -y postfix swaks\npostconf -n\nswaks --to $USER@localhost --server localhost\nsudo grep 'status=sent' /var/log/mail.log | tail -1"}
+  muster={["status=sent", "relay=local"]}
+  erfolg="Die Zeile mit relay=local und status=sent zeigt, dass local die Mail abgelegt hat." />
+
+<Hinweis titel="Prüfungstipp">
+211.1 nennt Postfix als Hauptthema und verlangt von Sendmail und Exim nur Kenntnis. Merk dir die Dateien unter /etc/postfix, /var/spool/postfix, /etc/aliases, das Protokoll unter /var/log und die Sendmail-Schnittstelle (sendmail, mailq, newaliases). Im Entwurf der Lernziele 5.0 bleibt 211.1 erhalten (nicht geprüft, ob es bei den Gewichten bleibt).
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welche Datei legt fest, dass Postfix auf Port 587 einen eigenen smtpd mit anderen Regeln startet?', richtig: '/etc/postfix/master.cf', falsch: ['/etc/postfix/main.cf', '/etc/services'], erklaerung: 'master.cf beschreibt die Dienste. Mit -o NAME=WERT überschreibt ein Eintrag dort einzelne Parameter aus main.cf.' },
+  { frage: 'Welcher MTA erzeugt seine Hauptkonfiguration traditionell aus m4-Makros?', richtig: 'Sendmail', falsch: ['Exim', 'Postfix'], erklaerung: 'sendmail.mc wird mit m4 zu sendmail.cf. Exim hat eine eigene Konfigurationssprache, Postfix main.cf und master.cf.' },
+  { frage: 'Eine Logzeile beginnt mit „NOQUEUE: reject: RCPT from …“. Was bedeutet NOQUEUE?', richtig: 'smtpd hat den Empfänger abgelehnt, bevor die Mail eine Queue-ID bekam', falsch: ['Die Warteschlange ist voll', 'Postfix läuft ohne qmgr'], erklaerung: 'Abgelehnte Mails kommen nie in die Warteschlange.' },
+]} />

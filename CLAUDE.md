@@ -12,9 +12,10 @@ Kurs „0 to Hero – Linux“: interaktive Vorbereitung auf LPIC-1, LPIC-2 und 
 ## Stand
 
 - LPIC-1: alle Akte fertig.
-- LPIC-2: Akt 0 bis 11 fertig (Topics 200 bis 210), dazu die Generalprobe 201 (`l2-7-probe`). Akt 7 nutzt das Modul `shell-wartung.ts` (Welt-Option `wartung`) mit dem erfundenen Autoconf-Projekt lagerist, Akt 8 das Modul `shell-dns.ts` (Welt-Option `dns`) mit werkstatt als BIND-Server (192.168.1.23) und srv1 (192.168.1.10) als zweitem Nameserver, Akt 9 die Module `shell-web.ts` (Welt-Option `web`: Apache, Squid, Nginx, curl, lagerist-web auf srv1:8080/8081) und `shell-tls.ts` (openssl), Akt 10 das Modul `shell-freigabe.ts` (Welt-Option `freigabe`: Samba auf werkstatt, srv1 mit Samba und NFS, dc1 als AD-DC 192.168.1.5).
+- LPIC-2: Akt 0 bis 12 fertig (Topics 200 bis 211), dazu die Generalprobe 201 (`l2-7-probe`). Akt 7 nutzt das Modul `shell-wartung.ts` (Welt-Option `wartung`) mit dem erfundenen Autoconf-Projekt lagerist, Akt 8 das Modul `shell-dns.ts` (Welt-Option `dns`) mit werkstatt als BIND-Server (192.168.1.23) und srv1 (192.168.1.10) als zweitem Nameserver, Akt 9 die Module `shell-web.ts` (Welt-Option `web`: Apache, Squid, Nginx, curl, lagerist-web auf srv1:8080/8081) und `shell-tls.ts` (openssl), Akt 10 das Modul `shell-freigabe.ts` (Welt-Option `freigabe`: Samba auf werkstatt, srv1 mit Samba und NFS, dc1 als AD-DC 192.168.1.5).
 - Akt 11 (Topic 210) nutzt das Modul `shell-clients.ts` (Welt-Option `clients`): dhcpd auf werkstatt mit den Clients laser, max-pc, drucker2 und scanner-h2 (Halle 2 hinter dem Relay 192.168.20.1), radvd, PAM mit pamtester, SSSD gegen srv1, LDAP auf srv1 (Admin cn=admin,dc=lab,dc=example,dc=org / Verzeichnis2026, tom und sabine Lager2026) und slapd auf werkstatt (Admin-Passwort geheim).
-- **Als Nächstes Akt 12 und 13 (Topics 211 und 212).** Akt 13 enthält die Generalprobe 202 (`l2-13-probe`).
+- Akt 12 (Topic 211) nutzt das Modul `shell-mail.ts` (Welt-Option `mail`): Postfix auf werkstatt (lab.example.org, max-pc 192.168.1.41 als Client), Dovecot mit Pigeonhole, LMTP-Übergabe, Benutzer lena (geheim), max (passwort), anna (Buero2026), tom (Lager2026), Beispielmails in ~/mails.
+- **Als Nächstes Akt 13 (Topic 212).** Akt 13 enthält die Generalprobe 202 (`l2-13-probe`).
 - LPIC-3: nur geplant. Labore dort nur in echten VMs (siehe CONTRIBUTING, Abschnitt Labore). Vor dem ersten Akt prüfen, welche Version der Lernziele gilt: Die LPI-Übersichtsseite nannte im November 2026 andere Themen als das Wiki (303-300 v3.0).
 - Zuordnung LPIC-2: Prüfung 201 = Topics 200 bis 206, Prüfung 202 = Topics 207 bis 212. In Texten nicht verwechseln.
 
@@ -76,6 +77,12 @@ In `src/scripts/shell.ts`, genau wie bei `shell-speicher.ts` und `shell-netzwerk
 - `shell-clients.ts`: Der Schlüssel `dhcp:` gehört `shell-netzwerk.ts`, Leases prüft `dhcplease:`. pam_unix vergleicht das Klartextpasswort aus dem Stand (`st.pw`) und akzeptiert den Hash aus der Ausgangswelt oder `pwHash`. Wer Passwörter für PAM-Prüfungen ändert, nimmt passwd oder chpasswd aus dem Modul. pamtester liest das Passwort aus stdin (`echo PW | pamtester …`), sonst Dialog.
 - slapd: slapadd und slapindex setzen die Dateien in /var/lib/ldap auf root, dann startet slapd nicht (wie echt). Fehlt data.mdb, beginnt slapadd bzw. slapd mit leerer Datenbank. Hashes aus slappasswd merkt sich der Stand, damit olcRootPW mit Hash wieder auf das Passwort abgebildet werden kann.
 - `ldapacl:` und `ldapbind:` enthalten DNs mit `=` und `,`. In Terminal-Aufgaben nie `&&` in Regex schreiben, weil `zustandStimmt` daran trennt.
+
+- `shell-mail.ts`: Dovecot behandelt Verbindungen vom selben Rechner als sicher, Anmeldungen über localhost klappen ohne TLS auch mit `ssl = required`. Prüfungen mit `imap(…)` von max-pc (192.168.1.41) zeigen die TLS-Regeln.
+- Postfix liest `hash:`-Tabellen aus dem Stand `st.pf.karten`, den postmap schreibt. Eine fehlende `.db` lässt smtpd mit 451 4.3.0 antworten, wie echt.
+- sieve-test als root scheitert wie echt (`Couldn't drop privileges`). Aufgaben lassen es als lena laufen. doveconf mit unbekanntem Namen gibt nichts aus und endet mit 0.
+- `ziel(…)` und `smtp(…)` laufen auf einer Kopie der Welt. Wer prüft, ob Sieve einsortiert, nimmt `stored mail into mailbox 'ORDNER'`, nicht nur den Ordnernamen (der steht auch in der Fehlermeldung).
+- Mail-Versionen (Debian Postfix 3.7.11, Dovecot 2.3.19.1; Alma Postfix 3.5.25, Dovecot 2.3.16) sind nicht gegen die Action geprüft. Der Kopf der Gruppe mail zeigt die echten Versionen. Lokal geprüft gegen Postfix 3.8.6 und Dovecot 2.3.21 (13 von 13 gleich).
 
 ## Testbefehle
 

@@ -1,0 +1,31 @@
+---
+id: l2-12-boss
+checks:
+  - id: dienstag
+spick:
+  - t: "Postfix"
+    v: "tail /var/log/mail.log · postfix check · postconf -n · fatal: Invalid TLS level · bad net/mask pattern · hash:… is unavailable → postmap · postfix reload"
+  - t: "Annahme und Relay"
+    v: "mynetworks · smtpd_relay_restrictions = permit_mynetworks … reject_unauth_destination · virtual_alias_domains, virtual_alias_maps · smtpd_tls_security_level = may"
+  - t: "Dovecot"
+    v: "journalctl -u dovecot · doveconf -n · Unknown setting · systemctl start dovecot · doveadm auth test"
+  - t: "Sieve"
+    v: "sievec ~/sieve/filter.sieve · require \"fileinto\"; · sieve-test SKRIPT MAIL · Mailbox doesn't exist → doveadm mailbox create · header :is \"x-spam-flag\" \"YES\""
+---
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+
+Dienstag, 7:15 Uhr. Max hat am Montagabend „nur schnell“ den Mailserver für das Lager vorbereitet: neue Adressen für lager.example.org, TLS „etwas lockerer“, das Labornetz „aufgeräumt“, dazu Lenas Filter umgeschrieben. Seitdem nimmt werkstatt keine Mails mehr an, max-pc bleibt auf seinen Bestellungen sitzen, Dovecot startet nicht, und Lenas Posteingang ist voller Werbung. **Dein Bosskampf: Bring Postfix, Dovecot und Lenas Filter vor Schichtbeginn wieder in Ordnung.** Alles aus Topic 211.
+
+<Hinweis titel="Vorgehen">
+Die Aufgaben nennen nur das Ziel. Max hat main.cf, /etc/postfix/virtual, conf.d/10-mail.conf und ~/sieve/filter.sieve angefasst. Postfix übergibt lokale Mails über LMTP an Dovecot, dort läuft Sieve mit ~/.dovecot.sieve. Labornetz 192.168.1.0/24, max-pc ist 192.168.1.41. Passwörter: lena geheim, max passwort. Beispielmails liegen in ~/mails.
+</Hinweis>
+
+<Terminal id="dienstag" titel="Bosskampf: Dienstag im Postfach" welt={{ mail: { boss: true } }} aufgaben={[
+  { text: 'Finde heraus, warum Postfix keine Verbindungen mehr annimmt.', befehl: '^(tail|less|cat|grep|journalctl|systemctl status).*(mail\\.log|postfix)', auchFehler: true, frage: 'Welchen Wert hat Max für die TLS-Stufe von smtpd eingetragen?', antwort: ['maybe', '"maybe"'] },
+  { text: 'Die Adressen info@ und versand@lager.example.org sollen angenommen und laut /etc/postfix/virtual verteilt werden.', zustand: 'smtp(an=versand@lager.example.org)=250 && ziel(an=versand@lager.example.org)~to=<max@' },
+  { text: 'max-pc (192.168.1.41) soll wieder an Lena und nach außen schicken dürfen. Fremde Rechner dürfen nicht über werkstatt nach außen schicken.', zustand: 'smtp(von=192.168.1.41,an=lena@lab.example.org)=250 && smtp(von=192.168.1.41,an=bob@example.com)=250 && nicht:smtp(von=203.0.113.50,an=bob@example.com)=250 && postconf:smtpd_tls_security_level=may' },
+  { text: 'Dovecot soll laufen, und Lena soll sich per IMAP anmelden können.', zustand: 'dovecot:laeuft && imap(u=lena/geheim)=ok && doveconf:mail_location~^maildir:~/Maildir$' },
+  { text: 'Lenas Filter soll sich wieder übersetzen lassen, und eine Rechnung muss beim Zustellen wirklich im Ordner Rechnungen landen.', zustand: "sieve:/home/lena/sieve/filter.sieve=ok && ziel(an=lena@lab.example.org,mail=/home/lena/mails/rechnung.eml)~stored mail into mailbox 'Rechnungen'" },
+  { text: 'Werbung mit X-Spam-Flag: YES soll beim Zustellen still verschwinden, normale Mails von Max weiter in INBOX ankommen.', zustand: "ziel(an=lena@lab.example.org,mail=/home/lena/mails/werbung.eml)~discard && ziel(an=lena@lab.example.org,mail=/home/lena/mails/max.eml)~stored mail into mailbox 'INBOX'" },
+]} />

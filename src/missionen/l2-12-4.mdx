@@ -1,0 +1,165 @@
+---
+id: l2-12-4
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: tls
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "TLS eingehend"
+    v: "smtpd_tls_cert_file, smtpd_tls_key_file (Debian: snakeoil) · smtpd_tls_security_level = none | may (STARTTLS anbieten) | encrypt (Pflicht, sonst 530 5.7.0) · Port 25 öffentlich nur may"
+  - t: "TLS ausgehend"
+    v: "smtp_tls_security_level = may | encrypt | verify | secure · smtp_tls_CApath bzw. smtp_tls_CAfile"
+  - t: "Submission"
+    v: "master.cf: submission inet n - y - - smtpd · -o smtpd_tls_security_level=encrypt · -o smtpd_sasl_auth_enable=yes · Port 587 (STARTTLS), 465 submissions (TLS sofort, smtpd_tls_wrappermode=yes)"
+  - t: "Relayhost"
+    v: "relayhost = [smtp.provider.example]:587 · eckige Klammern: kein MX-Lookup · smtp_sasl_auth_enable, smtp_sasl_password_maps · mailq · postqueue -f"
+karten:
+  - f: "Mit welchem Parameter bietet smtpd STARTTLS an, ohne es zu verlangen?"
+    a: ["smtpd_tls_security_level = may", "smtpd_tls_security_level=may"]
+  - f: "Welche Antwort gibt Postfix bei encrypt auf MAIL FROM ohne STARTTLS?"
+    a: ["530 5.7.0 Must issue a STARTTLS command first", "530"]
+  - f: "Welcher Port ist für Submission mit STARTTLS vorgesehen?"
+    a: ["587"]
+  - f: "Was bewirken die eckigen Klammern in relayhost = [smtp.provider.example]?"
+    a: ["kein MX-Lookup", "keine MX-Abfrage"]
+  - f: "Welcher Parameter schickt alle ausgehenden Mails über einen anderen Server?"
+    a: ["relayhost"]
+  - f: "Welche swaks-Option verlangt STARTTLS?"
+    a: ["--tls", "-tls"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Zwei Dinge stören Lena noch. Postfix zeigt Clients ein Zertifikat mit dem Namen des Installationsrechners, das niemand prüfen kann, und Max' Notebook soll künftig auch von unterwegs über Port 587 mit Pflicht zur Verschlüsselung einliefern. Außerdem nimmt kein Server im Internet direkt Mails von der Laboradresse an: Alles Ausgehende soll über den Smarthost des Providers laufen. **Deine Mission: Gib Postfix ein eigenes Zertifikat, öffne Submission mit TLS-Pflicht und leite ausgehende Mails über den Relayhost.** Lernziel 211.1.
+
+## TLS in Postfix
+
+<Karte nr={1} titel="STARTTLS eingehend">
+SMTP beginnt im Klartext. Bietet der Server nach EHLO **STARTTLS** an, kann der Client auf TLS umschalten und schickt danach erneut EHLO. Postfix steuert das mit drei Parametern:
+
+```
+smtpd_tls_cert_file = /etc/postfix/werkstatt.crt
+smtpd_tls_key_file  = /etc/postfix/werkstatt.key
+smtpd_tls_security_level = may
+```
+
+| Stufe | Bedeutung |
+|---|---|
+| **none** (oder leer) | kein TLS |
+| **may** | STARTTLS anbieten, Klartext weiter erlauben (opportunistisch) |
+| **encrypt** | ohne STARTTLS keine Mail: `530 5.7.0 Must issue a STARTTLS command first` |
+
+Debian liefert may mit dem selbst signierten Zertifikat **ssl-cert-snakeoil** aus dem Paket ssl-cert. Ein öffentlicher MX auf Port 25 darf TLS nicht erzwingen (RFC 3207), sonst bleiben Mails von Servern ohne TLS liegen. encrypt gehört auf den Submission-Port. Ist die Stufe falsch geschrieben, startet smtpd gar nicht: `fatal: Invalid TLS level "maybe"`, im Protokoll gefolgt von *bad command startup -- throttling*. postfix check bemerkt das nicht.
+
+Ein eigenes Zertifikat (hier selbst signiert, im Betrieb von einer CA):
+
+```
+sudo openssl req -x509 -newkey rsa:2048 -noenc -days 365 \
+  -keyout /etc/postfix/werkstatt.key -out /etc/postfix/werkstatt.crt \
+  -subj /CN=werkstatt.lab.example.org
+```
+
+Der Schlüssel muss unverschlüsselt sein (-noenc), sonst kann smtpd ihn nicht laden und schaltet TLS ab (*cannot get RSA private key … disabling TLS support*). **smtpd_tls_loglevel = 1** schreibt jede TLS-Verbindung ins Protokoll, **smtpd_tls_received_header = yes** vermerkt sie im Kopf der Mail.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: TLS" fragen={[
+  { frage: 'Warum setzt man auf dem öffentlichen MX nicht smtpd_tls_security_level = encrypt?', richtig: 'Server ohne TLS könnten dann keine Mails mehr zustellen', falsch: ['Weil Port 25 kein TLS kann', 'Weil encrypt nur für ausgehende Verbindungen gilt'], erklaerung: 'RFC 3207 verbietet, TLS auf einem öffentlich bekannten MX zu verlangen. Pflicht gehört auf 587.' },
+  { frage: 'Nach postconf -e smtpd_tls_security_level=maybe und postfix reload kommen keine Mails mehr an. Was steht im Protokoll?', richtig: 'fatal: Invalid TLS level "maybe" und throttling für smtpd', falsch: ['warning: unknown parameter maybe', 'Nichts, Postfix nimmt einfach ohne TLS an'], erklaerung: 'Der Wert ist ungültig, jeder neue smtpd-Prozess beendet sich sofort.' },
+]} />
+
+<Karte nr={2} titel="Submission in master.cf">
+Mailprogramme sollen nicht auf Port 25 einliefern, sondern auf **587 (submission)** mit STARTTLS oder **465 (submissions)** mit TLS von Anfang an. Debian liefert dafür auskommentierte Einträge in **/etc/postfix/master.cf**:
+
+```
+submission inet n       -       y       -       -       smtpd
+  -o syslog_name=postfix/submission
+  -o smtpd_tls_security_level=encrypt
+  -o smtpd_sasl_auth_enable=yes
+  -o smtpd_relay_restrictions=permit_sasl_authenticated,reject
+```
+
+Die Spalten heißen service, type, private, unpriv, chroot, wakeup, maxproc und command. Zeilen mit **-o NAME=WERT** überschreiben main.cf nur für diesen Dienst. So bleibt Port 25 bei may, während 587 TLS verlangt. Mit **smtpd_sasl_auth_enable** fragt smtpd nach Benutzername und Passwort (SMTP AUTH). Postfix prüft sie nicht selbst, sondern fragt Cyrus SASL oder Dovecot (`smtpd_sasl_type = dovecot`, `smtpd_sasl_path = private/auth`). `postconf -M` zeigt die aktiven Dienste, postfix reload öffnet den neuen Port.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Ports und Parameter" aufgabe="Ordne zu." paare={[
+  { links: 'Port 25', rechts: 'Server zu Server, STARTTLS freiwillig' },
+  { links: 'Port 587', rechts: 'Submission vom Mailprogramm, STARTTLS' },
+  { links: 'Port 465', rechts: 'Submission mit TLS ab dem ersten Byte' },
+  { links: 'smtpd_tls_security_level', rechts: 'TLS für eingehende Verbindungen' },
+  { links: 'smtp_tls_security_level', rechts: 'TLS für ausgehende Verbindungen' },
+  { links: '-o smtpd_tls_security_level=encrypt', rechts: 'gilt nur für den Dienst in master.cf' },
+]} extra={['Port 143']} />
+
+<Karte nr={3} titel="Ausgehend über einen Relayhost">
+Ohne weitere Einstellung sucht Postfix für jede fremde Domain den MX und liefert direkt. Viele Provider sperren Port 25 ausgehend, und Mails von Adressen ohne passenden Rückwärtseintrag im DNS landen im Spam. Dann schickt man alles über einen **Smarthost**:
+
+```
+relayhost = [smtp.provider.example]:587
+smtp_tls_security_level = encrypt
+smtp_sasl_auth_enable = yes
+smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd
+```
+
+Die **eckigen Klammern** schalten den MX-Lookup ab: Postfix verbindet sich direkt mit dem A-Eintrag. Ohne sie würde Postfix den MX von smtp.provider.example suchen. Zugangsdaten stehen in /etc/postfix/sasl_passwd (`[smtp.provider.example]:587 benutzer:passwort`), danach postmap und chmod 600.
+
+Was schon in der Warteschlange hängt, versucht Postfix nach der Änderung erst beim nächsten Durchlauf erneut. `postqueue -f` stößt das sofort an.
+</Karte>
+
+<Merke>smtpd_tls_cert_file und smtpd_tls_key_file setzen, smtpd_tls_security_level = may auf Port 25, encrypt nur auf 587 über -o in master.cf. Ungültige Stufe: smtpd startet nicht, postfix check merkt es nicht. relayhost = [host]:587 ohne MX-Lookup, danach postqueue -f. Testen mit swaks --tls.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Submission und Relayhost" fragen={[
+  { frage: 'Wofür stehen die Zeilen mit -o unter dem submission-Eintrag in master.cf?', richtig: 'Sie überschreiben Parameter aus main.cf nur für diesen Dienst', falsch: ['Sie sind Optionen für den Kernel beim Öffnen des Ports', 'Sie werden nach postfix reload in main.cf übernommen'], erklaerung: '-o NAME=WERT gilt nur für den einen smtpd auf Port 587.' },
+  { frage: 'relayhost = smtp.provider.example (ohne Klammern). Was macht Postfix?', richtig: 'Es sucht den MX-Eintrag von smtp.provider.example und nimmt dessen Server', falsch: ['Es verbindet sich direkt mit dem A-Eintrag', 'Es meldet einen Syntaxfehler'], erklaerung: 'Ohne Klammern behandelt Postfix den Namen wie eine Maildomain.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: TLS und Relayhost" aufgabe="Ergänze main.cf und master.cf."
+  code={`# main.cf
+smtpd_tls_cert_file = /etc/postfix/werkstatt.crt
+smtpd_tls_key_file = /etc/postfix/werkstatt.key
+smtpd_tls_security_level = ___
+relayhost = ___smtp.provider.example]:587
+
+# master.cf
+___ inet n - y - - smtpd
+    -o smtpd_tls_security_level=___`}
+  luecken={[
+    { loesungen: ['may'] },
+    { loesungen: ['['] },
+    { loesungen: ['submission'] },
+    { loesungen: ['encrypt'] },
+  ]} />
+
+<Terminal id="tls" titel="Terminal: TLS und Smarthost" welt={{ mail: { postfix: 'lan' } }} aufgaben={[
+  { text: 'Teste mit swaks und STARTTLS eine Mail an lena@lab.example.org über localhost.', befehl: '^swaks .*(--tls|-tls)', frage: 'Welche Erweiterung fehlt in der Liste nach dem zweiten EHLO?', antwort: ['STARTTLS'] },
+  { text: 'Erzeuge ein selbst signiertes Zertifikat mit unverschlüsseltem Schlüssel für werkstatt.lab.example.org als /etc/postfix/werkstatt.crt und /etc/postfix/werkstatt.key und lass Postfix es benutzen.', zustand: 'postconf:smtpd_tls_cert_file=/etc/postfix/werkstatt.crt && postconf:smtpd_tls_key_file=/etc/postfix/werkstatt.key && datei:/etc/postfix/werkstatt.crt~BEGIN CERTIFICATE && postfix:geladen && smtp(tls=ja)=250' },
+  { text: 'Öffne Port 587 (submission). Dort soll Postfix ohne STARTTLS keine Mail annehmen, Port 25 bleibt bei may.', zustand: 'postfix:port=587 && smtp(port=587)=530 && smtp(port=587,tls=ja)=250 && smtp(port=25)=250 && postfix:geladen' },
+  { text: 'Schick eine Mail an bob@example.com und finde heraus, warum sie hängen bleibt.', zustand: 'pfqueue~bob@example.com', befehl: '^(mailq|postqueue -p|sendmail -bp)$', frage: 'Nach welchem DNS-Eintrag sucht Postfix vergeblich?', antwort: ['MX', 'type=MX'] },
+  { text: 'Alles Ausgehende soll über den Smarthost smtp.provider.example auf Port 587 laufen, ohne MX-Lookup. Die hängende Mail soll sofort raus.', zustand: 'postconf:relayhost=[smtp.provider.example]:587 && postfix:geladen && pfqueue:leer && maillog~to=<bob@example.com>, relay=smtp\\.provider\\.example' },
+]} />
+
+<Labor id="labor" titel="Labor: STARTTLS prüfen"
+  aufgabe="Prüf in einer VM mit Postfix, ob STARTTLS angeboten wird, und zeig die TLS-Zeile von swaks."
+  befehl={"postconf smtpd_tls_security_level smtpd_tls_cert_file\nswaks --to $USER@localhost --server localhost --tls --quit-after EHLO"}
+  muster={["STARTTLS", "TLS started with cipher"]}
+  erfolg="Der Server bietet STARTTLS an und der Handshake gelingt." />
+
+<Hinweis titel="Prüfungstipp">
+211.1 verlangt, TLS in Postfix einzurichten. Die drei Parameter für eingehendes TLS und die Stufen none, may und encrypt solltest du sicher können. Dass submission in master.cf steht und dort mit -o abweichende Werte bekommt, wird gern gefragt.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welche Einstellung schaltet für Port 465 TLS ab dem ersten Byte ein?', richtig: '-o smtpd_tls_wrappermode=yes im Eintrag submissions in master.cf', falsch: ['smtpd_tls_security_level = encrypt in main.cf', 'inet_interfaces = 465'], erklaerung: 'Bei Wrappermode beginnt die Verbindung sofort mit dem TLS-Handshake, ohne STARTTLS.' },
+  { frage: 'Wie ändert sich die Antwort auf EHLO, nachdem STARTTLS erfolgreich war?', richtig: 'STARTTLS steht nicht mehr in der Liste', falsch: ['Die Liste wird um AUTH ergänzt, STARTTLS bleibt', 'Der Server antwortet nicht mehr auf EHLO'], erklaerung: 'Nach dem Umschalten bietet der Server STARTTLS nicht erneut an. AUTH erscheint nur, wenn SASL eingeschaltet ist.' },
+  { frage: 'Was verhindert Postfix mit einem verschlüsselten Schlüssel in smtpd_tls_key_file?', richtig: 'TLS, weil smtpd den Schlüssel ohne Passphrase nicht laden kann', falsch: ['Den Start von master', 'Die Zustellung an lokale Benutzer'], erklaerung: 'smtpd meldet „cannot get RSA private key“ und arbeitet ohne TLS weiter.' },
+]} />
