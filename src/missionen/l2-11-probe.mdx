@@ -1,0 +1,21 @@
+---
+id: l2-11-probe
+abzeichen: "Topic 210 bestanden"
+checks:
+  - id: probe
+---
+import Probe from '../components/Probe.astro';
+import Karte from '../components/Karte.astro';
+import Hinweis from '../components/Hinweis.astro';
+
+Topic 210 bringt in der Prüfung 202 ungefähr **11 von 60 Fragen**: zwei zu DHCP (210.1), drei zu PAM (210.2), zwei zu den LDAP-Clientwerkzeugen (210.3) und vier zum OpenLDAP-Server (210.4). **Deine Mission: Bestehe die Probe mit mindestens 80 %.**
+
+<Karte nr={1} titel="Was diese Probe mischt">
+Neben Topic 210 kommen Fragen aus LPIC-1, auf denen der Stoff aufbaut: Benutzer und Gruppen mit /etc/passwd, /etc/shadow und /etc/group (107.1), die Grundlagen der Netzkonfiguration mit Adressen und Routen (109.2) und Sicherheitsaufgaben wie su, sudo und ulimit (110.1).
+</Karte>
+
+<Hinweis titel="Zum Tempo">
+20 Fragen in 30 Minuten. Gemischt nach den Gewichten der Lernziele: etwa drei Viertel aus Topic 210, der Rest aus der Wiederholung. Falsch beantwortete Fragen landen morgen in deiner Wiederholung.
+</Hinweis>
+
+<Probe id="probe" titel="Probeprüfung: Topic 210 mit Wiederholung" ziele={['210.1', '210.2', '210.3', '210.4', '107.1', '109.2', '110.1']} anzahl={20} />

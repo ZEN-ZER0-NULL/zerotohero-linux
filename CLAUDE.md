@@ -12,8 +12,9 @@ Kurs „0 to Hero – Linux“: interaktive Vorbereitung auf LPIC-1, LPIC-2 und 
 ## Stand
 
 - LPIC-1: alle Akte fertig.
-- LPIC-2: Akt 0 bis 10 fertig (Topics 200 bis 209), dazu die Generalprobe 201 (`l2-7-probe`). Akt 7 nutzt das Modul `shell-wartung.ts` (Welt-Option `wartung`) mit dem erfundenen Autoconf-Projekt lagerist, Akt 8 das Modul `shell-dns.ts` (Welt-Option `dns`) mit werkstatt als BIND-Server (192.168.1.23) und srv1 (192.168.1.10) als zweitem Nameserver, Akt 9 die Module `shell-web.ts` (Welt-Option `web`: Apache, Squid, Nginx, curl, lagerist-web auf srv1:8080/8081) und `shell-tls.ts` (openssl), Akt 10 das Modul `shell-freigabe.ts` (Welt-Option `freigabe`: Samba auf werkstatt, srv1 mit Samba und NFS, dc1 als AD-DC 192.168.1.5).
-- **Als Nächstes Akt 11 bis 13 (Topics 210 bis 212).** Akt 13 enthält die Generalprobe 202 (`l2-13-probe`).
+- LPIC-2: Akt 0 bis 11 fertig (Topics 200 bis 210), dazu die Generalprobe 201 (`l2-7-probe`). Akt 7 nutzt das Modul `shell-wartung.ts` (Welt-Option `wartung`) mit dem erfundenen Autoconf-Projekt lagerist, Akt 8 das Modul `shell-dns.ts` (Welt-Option `dns`) mit werkstatt als BIND-Server (192.168.1.23) und srv1 (192.168.1.10) als zweitem Nameserver, Akt 9 die Module `shell-web.ts` (Welt-Option `web`: Apache, Squid, Nginx, curl, lagerist-web auf srv1:8080/8081) und `shell-tls.ts` (openssl), Akt 10 das Modul `shell-freigabe.ts` (Welt-Option `freigabe`: Samba auf werkstatt, srv1 mit Samba und NFS, dc1 als AD-DC 192.168.1.5).
+- Akt 11 (Topic 210) nutzt das Modul `shell-clients.ts` (Welt-Option `clients`): dhcpd auf werkstatt mit den Clients laser, max-pc, drucker2 und scanner-h2 (Halle 2 hinter dem Relay 192.168.20.1), radvd, PAM mit pamtester, SSSD gegen srv1, LDAP auf srv1 (Admin cn=admin,dc=lab,dc=example,dc=org / Verzeichnis2026, tom und sabine Lager2026) und slapd auf werkstatt (Admin-Passwort geheim).
+- **Als Nächstes Akt 12 und 13 (Topics 211 und 212).** Akt 13 enthält die Generalprobe 202 (`l2-13-probe`).
 - LPIC-3: nur geplant. Labore dort nur in echten VMs (siehe CONTRIBUTING, Abschnitt Labore). Vor dem ersten Akt prüfen, welche Version der Lernziele gilt: Die LPI-Übersichtsseite nannte im November 2026 andere Themen als das Wiki (303-300 v3.0).
 - Zuordnung LPIC-2: Prüfung 201 = Topics 200 bis 206, Prüfung 202 = Topics 207 bis 212. In Texten nicht verwechseln.
 
@@ -71,6 +72,10 @@ In `src/scripts/shell.ts`, genau wie bei `shell-speicher.ts` und `shell-netzwerk
 
 - `shell-freigabe.ts`: Neue SMB-Verbindungen lesen eine geänderte smb.conf sofort (wie ein neuer smbd-Kindprozess), solange sie fehlerfrei ist. Bei einem Fehler gilt die zuletzt geladene. Das Modul führt /proc/mounts selbst nach, wenn die Welt-Option `dsys` fehlt.
 - Samba-Versionen (Debian 4.17.12, Alma 4.21.3) sind nicht gegen die Action geprüft. Die Gruppe freigabe der Vergleichs-Action zeigt im Kopf die echten Versionen.
+
+- `shell-clients.ts`: Der Schlüssel `dhcp:` gehört `shell-netzwerk.ts`, Leases prüft `dhcplease:`. pam_unix vergleicht das Klartextpasswort aus dem Stand (`st.pw`) und akzeptiert den Hash aus der Ausgangswelt oder `pwHash`. Wer Passwörter für PAM-Prüfungen ändert, nimmt passwd oder chpasswd aus dem Modul. pamtester liest das Passwort aus stdin (`echo PW | pamtester …`), sonst Dialog.
+- slapd: slapadd und slapindex setzen die Dateien in /var/lib/ldap auf root, dann startet slapd nicht (wie echt). Fehlt data.mdb, beginnt slapadd bzw. slapd mit leerer Datenbank. Hashes aus slappasswd merkt sich der Stand, damit olcRootPW mit Hash wieder auf das Passwort abgebildet werden kann.
+- `ldapacl:` und `ldapbind:` enthalten DNs mit `=` und `,`. In Terminal-Aufgaben nie `&&` in Regex schreiben, weil `zustandStimmt` daran trennt.
 
 ## Testbefehle
 

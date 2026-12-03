@@ -13,11 +13,11 @@ const ok = (out = ''): Ergebnis => ({ out, code: 0 });
 const fehler = (err: string, code = 1): Ergebnis => ({ out: '', err, code });
 
 export interface ClientsOptionen {
-  dhcp?: boolean;           // isc-dhcp-server installiert, dhcpd.conf aus dem Paket, Dienst steht
+  dhcp?: boolean | 'labor'; // isc-dhcp-server installiert, dhcpd.conf aus dem Paket, Dienst steht ('labor': eingerichtet wie nach l2-11-1)
   radvd?: boolean;          // radvd installiert, ohne Konfiguration
   pam?: boolean;            // anna und tom als lokale Benutzer, pamtester installiert
   ldap?: boolean;           // ldap-utils installiert, srv1 mit gefülltem Verzeichnis
-  slapd?: boolean;          // slapd auf werkstatt installiert (Verzeichnis nur mit der Basis)
+  slapd?: boolean | 'gefuellt'; // slapd auf werkstatt installiert (Verzeichnis nur mit der Basis, 'gefuellt': Daten wie srv1)
   boss?: boolean;           // Montag im Labor: Fehler in DHCP, slapd, sssd und PAM
 }
 interface Dienst { laeuft: boolean; enabled: boolean; pid: number; journal: { ms: number; text: string }[] }
@@ -35,7 +35,7 @@ interface CStand {
   slapd: { installiert: boolean; d: Dienst; s: LdapServer | null };
   srv1: LdapServer;
   sssd: { installiert: boolean; d: Dienst; domaene: null | { name: string; uri: string; basis: string; tls: boolean; ca: string | null } };
-  pw: Record<string, string>;
+  pw: Record<string, string>; ur?: Record<string, string>; hashes?: Record<string, string>;
 }
 type CW = Welt & { clients?: CStand };
 const st = (w: Welt) => (w as CW).clients!;
@@ -355,6 +355,7 @@ function dhcpStarten(w: Welt): string | null {
     melden(`Listening on LPF/${n}/${i.mac}/${sub.netz}/${maskeBits(sub.maske)}`); melden(`Sending on   LPF/${n}/${i.mac}/${sub.netz}/${maskeBits(sub.maske)}`); bedient.push(n);
   }
   if (!bedient.includes(IFACE)) { melden('\nNot configured to listen on any interfaces!'); journal(w, d, 'systemd', `${rh(w) ? 'dhcpd' : 'isc-dhcp-server'}.service: Failed with result 'exit-code'.`); return 'x'; }
+  for (const h of m.hosts) { if (!h.ip) continue; const sub = m.subnets.find((x) => imNetz(h.ip!, x.netz, x.maske)); if (sub && sub.ranges.some(([a, b]) => ipZahl(h.ip!) >= Math.min(ipZahl(a), ipZahl(b)) && ipZahl(h.ip!) <= Math.max(ipZahl(a), ipZahl(b)))) melden(`Dynamic and static leases present for ${h.ip}.\nRemove host declaration ${h.name} or remove ${h.ip}\nfrom the dynamic address pool for ${sub.netz}/${maskeBits(sub.maske)}`); }
   melden('Sending on   Socket/fallback/fallback-net'); melden('Server starting service.');
   d.laeuft = true;
   w.prozesse.push({ pid: d.pid, user: 'root', cmd: `/usr/sbin/dhcpd -4 -q -cf /etc/dhcp/dhcpd.conf ${bedient.join(' ')}`.replace(/ $/, ''), ppid: 1, ni: 0, tty: '?', stat: 'Ss', start: '08:30', cpu: 0, mem: 0.1, vsz: 12000, rss: 5000 });
@@ -432,7 +433,9 @@ function radvdStarten(w: Welt): string | null {
 function slaac(praefix: string, mac: string) {
   const b = mac.split(':').map((x) => parseInt(x, 16)); b[0] ^= 2;
   const h = (x: number, y: number) => ((x << 8) | y).toString(16);
-  const basis = praefix.split('/')[0].replace(/::$/, '').replace(/:$/, '');
+  const roh = praefix.split('/')[0]; const [l, r2] = roh.split('::'); const lg = l ? l.split(':') : []; const rg = r2 ? r2.split(':') : [];
+  const g = [...lg, ...Array(Math.max(0, 8 - lg.length - rg.length)).fill('0'), ...rg].slice(0, 4).map((x) => parseInt(x || '0', 16).toString(16));
+  const basis = g.join(':');
   return `${basis}:${h(b[0], b[1])}:${h(b[2], 0xff)}:${h(0xfe, b[3])}:${h(b[4], b[5])}`;
 }
 
@@ -457,7 +460,7 @@ const KLASSEN: Record<string, { muss: string[]; kann: string[]; sup?: string; st
   iphost: { muss: ['cn', 'iphostnumber'], kann: ['l', 'description', 'manager'] },
   ieee802device: { muss: [], kann: ['macaddress'] },
 };
-const ATTR_NAMEN: Record<string, string> = Object.fromEntries(['objectClass', 'dc', 'o', 'ou', 'cn', 'sn', 'givenName', 'uid', 'uidNumber', 'gidNumber', 'homeDirectory', 'loginShell', 'gecos', 'userPassword', 'mail', 'telephoneNumber', 'description', 'memberUid', 'member', 'displayName', 'title', 'l', 'st', 'street', 'postalCode', 'employeeNumber', 'mobile', 'homePhone', 'roomNumber', 'manager', 'departmentNumber', 'seeAlso', 'owner', 'businessCategory', 'roleOccupant', 'shadowLastChange', 'shadowMin', 'shadowMax', 'shadowWarning', 'shadowInactive', 'shadowExpire', 'shadowFlag', 'initials', 'labeledURI', 'preferredLanguage', 'jpegPhoto', 'facsimileTelephoneNumber', 'serialNumber', 'ipHostNumber', 'macAddress', 'structuralObjectClass', 'entryUUID', 'creatorsName', 'createTimestamp', 'entryCSN', 'modifiersName', 'modifyTimestamp'].map((x) => [x.toLowerCase(), x]));
+const ATTR_NAMEN: Record<string, string> = Object.fromEntries(['namingContexts', 'supportedLDAPVersion', 'objectClass', 'dc', 'o', 'ou', 'cn', 'sn', 'givenName', 'uid', 'uidNumber', 'gidNumber', 'homeDirectory', 'loginShell', 'gecos', 'userPassword', 'mail', 'telephoneNumber', 'description', 'memberUid', 'member', 'displayName', 'title', 'l', 'st', 'street', 'postalCode', 'employeeNumber', 'mobile', 'homePhone', 'roomNumber', 'manager', 'departmentNumber', 'seeAlso', 'owner', 'businessCategory', 'roleOccupant', 'shadowLastChange', 'shadowMin', 'shadowMax', 'shadowWarning', 'shadowInactive', 'shadowExpire', 'shadowFlag', 'initials', 'labeledURI', 'preferredLanguage', 'jpegPhoto', 'facsimileTelephoneNumber', 'serialNumber', 'ipHostNumber', 'macAddress', 'structuralObjectClass', 'entryUUID', 'creatorsName', 'createTimestamp', 'entryCSN', 'modifiersName', 'modifyTimestamp'].map((x) => [x.toLowerCase(), x]));
 const ZAHL_ATTR = new Set(['uidnumber', 'gidnumber', 'shadowlastchange', 'shadowmin', 'shadowmax', 'shadowwarning', 'shadowinactive', 'shadowexpire', 'shadowflag']);
 const attrName = (a: string) => ATTR_NAMEN[a.toLowerCase()] ?? a;
 const normDn = (dn: string) => dn.split(',').map((t) => { const i = t.indexOf('='); return i < 0 ? t.trim().toLowerCase() : `${t.slice(0, i).trim().toLowerCase()}=${t.slice(i + 1).trim().toLowerCase()}`; }).join(',');
@@ -520,7 +523,7 @@ function ldifLesen(src: string, standardArt: 'add' | 'modify'): { bloecke: LdifB
   return { bloecke };
 }
 function ldifAus(e: Eintrag, attrs: string[] | null, mitOp = false): string {
-  const z = [zeileLdif('dn', e.dn)];
+  const z = [e.dn === '' ? 'dn:' : zeileLdif('dn', e.dn)];
   const alle = Object.entries(e.a);
   const zeigen = (n: string) => !attrs || attrs.length === 0 || attrs.includes('*') || attrs.map((x) => x.toLowerCase()).includes(n);
   for (const [n, vs] of alle) if (zeigen(n)) for (const v of vs) z.push(zeileLdif(attrName(n), v));
@@ -1019,6 +1022,7 @@ export function clientsStarten(w: Welt, o: ClientsOptionen) {
   if (!w.fs['/etc/hosts']!.includes('werkstatt.lab.example.org')) w.fs['/etc/hosts'] = w.fs['/etc/hosts']!.replace(/^(127\.0\.1\.1\s+)(\S+)/m, '$1werkstatt.lab.example.org $2');
   for (const [n, t] of Object.entries(PAM_D)) if (!hat(w, `/etc/pam.d/${n}`)) datei(w, `/etc/pam.d/${n}`, t);
   if (!hat(w, '/etc/security/limits.conf')) datei(w, '/etc/security/limits.conf', LIMITS_KURZ); ordner(w, '/etc/security/limits.d');
+  ordner(w, '/etc/sysctl.d');
   datei(w, '/usr/local/share/ca-certificates/werkstatt-ca.crt', WERKSTATT_CA);
   datei(w, '/etc/ssl/certs/werkstatt-ca.pem', WERKSTATT_CA);
   for (const m of ['pam_unix', 'pam_deny', 'pam_permit', 'pam_rootok', 'pam_wheel', 'pam_listfile', 'pam_limits', 'pam_nologin', 'pam_env', 'pam_mail', 'pam_motd', 'pam_lastlog', 'pam_keyinit', 'pam_loginuid', 'pam_faildelay', 'pam_group', 'pam_succeed_if', 'pam_access', 'pam_time', 'pam_securetty', 'pam_systemd', 'pam_umask', 'pam_mkhomedir', 'pam_localuser']) bin(w, `/lib/x86_64-linux-gnu/security/${m}.so`);
@@ -1034,17 +1038,36 @@ export function clientsStarten(w: Welt, o: ClientsOptionen) {
     if (!gruppen(w).some((g) => g[0] === 'wartung')) w.fs['/etc/group'] = (text(w, '/etc/group') ?? '') + 'wartung:x:1200:lena\n';
     K.installieren(w, ['pamtester']); bin(w, '/usr/bin/pamtester');
   }
+  s.ur = Object.fromEntries(shadow(w).filter((z) => s.pw[z[0]]).map((z) => [z[0], z[1]]));
   if (o.dhcp || o.boss) dhcpInstallieren(w, true);
   if (o.radvd) radvdInstallieren(w);
   if (o.ldap || o.boss) ldapUtils(w);
-  if (o.slapd || o.boss) { slapdInstallieren(w, 'geheim'); slapdStarten(w); }
+  if (o.slapd || o.boss) { slapdInstallieren(w, 'geheim'); if (o.slapd === 'gefuellt' && s.slapd.s) s.slapd.s.eintraege = structuredClone(s.srv1.eintraege); slapdStarten(w); }
   if (o.boss) bossWelt(w);
 }
 const pwHash = (n: string, pw: string) => { let h = 7; for (const c of n + ':' + pw) h = (h * 131 + c.charCodeAt(0)) >>> 0; return `$y$j9T$${h.toString(36).padStart(8, 'q').slice(0, 8)}$${((h * 2654435761) >>> 0).toString(36)}Lb8xQ2mZ7rT4vW1nK3pS6dF9gH0jY5c`; };
+const DHCPD_LABOR = `# dhcpd.conf für das Labor
+option domain-name "lab.example.org";
+option domain-name-servers 192.168.1.23;
+default-lease-time 3600;
+max-lease-time 7200;
+authoritative;
+
+subnet 192.168.1.0 netmask 255.255.255.0 {
+  range 192.168.1.100 192.168.1.149;
+  option routers 192.168.1.1;
+}
+
+host laser {
+  hardware ethernet 52:54:00:1a:2b:40;
+  fixed-address 192.168.1.40;
+}
+`;
 function dhcpInstallieren(w: Welt, still = false) {
   const s = st(w); if (s.dhcp.installiert) return; s.dhcp.installiert = true;
-  datei(w, '/etc/dhcp/dhcpd.conf', rh(w) ? DHCPD_CONF_RH : DHCPD_CONF_DEBIAN);
-  if (!rh(w)) datei(w, '/etc/default/isc-dhcp-server', DEFAULT_DHCP);
+  const labor = s.opt.dhcp === 'labor';
+  datei(w, '/etc/dhcp/dhcpd.conf', labor ? DHCPD_LABOR : rh(w) ? DHCPD_CONF_RH : DHCPD_CONF_DEBIAN);
+  if (!rh(w)) datei(w, '/etc/default/isc-dhcp-server', labor ? DEFAULT_DHCP.replace('INTERFACESv4=""', `INTERFACESv4="${IFACE}"`) : DEFAULT_DHCP);
   ordner(w, '/var/lib/dhcp'); leasesSchreiben(w);
   bin(w, '/usr/sbin/dhcpd'); if (!rh(w)) bin(w, '/usr/sbin/dhcp-lease-list');
   if (!rh(w)) { const r = dhcpStarten(w); void r; s.dhcp.d.enabled = true; } else s.dhcp.d.enabled = false;
@@ -1060,7 +1083,8 @@ function slapdInstallieren(w: Welt, pw: string) {
   if (!passwd(w).some((z) => z[0] === 'openldap')) { w.fs['/etc/passwd'] = (text(w, '/etc/passwd') ?? '') + 'openldap:x:112:120:OpenLDAP Server Account,,,:/var/lib/ldap:/bin/false\n'; w.fs['/etc/group'] = (text(w, '/etc/group') ?? '') + 'openldap:x:120:\n'; }
   for (const p of ['/usr/sbin/slapd', '/usr/sbin/slapcat', '/usr/sbin/slapadd', '/usr/sbin/slapindex', '/usr/sbin/slaptest', '/usr/sbin/slappasswd', '/usr/sbin/slapacl', '/usr/sbin/slapauth', '/usr/sbin/slapdn', '/usr/sbin/slapmodify']) bin(w, p);
   ordner(w, '/etc/ldap/slapd.d', 0o750, 'openldap', 'openldap'); datei(w, '/etc/ldap/slapd.d/cn=config.ldif', '# AUTO-GENERATED FILE - DO NOT EDIT!! Use ldapmodify.\n', 0o600, 'openldap', 'openldap');
-  ordner(w, '/etc/ldap/slapd.d/cn=config', 0o750, 'openldap', 'openldap');
+  ordner(w, '/etc/ldap/slapd.d/cn=config', 0o750, 'openldap', 'openldap'); ordner(w, '/etc/ldap/slapd.d/cn=config/cn=schema', 0o750, 'openldap', 'openldap');
+  for (const f of ['cn=module{0}.ldif', 'cn=schema.ldif', 'olcDatabase={-1}frontend.ldif', 'olcDatabase={0}config.ldif', 'olcDatabase={1}mdb.ldif', 'cn=schema/cn={0}core.ldif', 'cn=schema/cn={1}cosine.ldif', 'cn=schema/cn={2}nis.ldif', 'cn=schema/cn={3}inetorgperson.ldif']) datei(w, `/etc/ldap/slapd.d/cn=config/${f}`, '# AUTO-GENERATED FILE - DO NOT EDIT!! Use ldapmodify.\n', 0o600, 'openldap', 'openldap');
   ordner(w, '/etc/ldap/schema'); for (const n of ['core', 'cosine', 'nis', 'inetorgperson', 'misc', 'dyngroup', 'collective', 'corba', 'duaconf', 'java', 'openldap', 'pmi', 'ppolicy']) { datei(w, `/etc/ldap/schema/${n}.schema`, `# ${n}.schema (gekürzt)\n`); datei(w, `/etc/ldap/schema/${n}.ldif`, `# ${n}.ldif (gekürzt)\ndn: cn=${n},cn=schema,cn=config\nobjectClass: olcSchemaConfig\ncn: ${n}\n`); }
   ordner(w, '/var/lib/ldap', 0o700, 'openldap', 'openldap'); datei(w, '/var/lib/ldap/data.mdb', '\u0007BIN:65536', 0o600, 'openldap', 'openldap'); datei(w, '/var/lib/ldap/lock.mdb', '\u0007BIN:8192', 0o600, 'openldap', 'openldap');
   datei(w, '/etc/default/slapd', 'SLAPD_CONF=\nSLAPD_USER="openldap"\nSLAPD_GROUP="openldap"\nSLAPD_PIDFILE=\nSLAPD_SERVICES="ldap:/// ldapi:///"\nSLAPD_SENTINEL_FILE=/etc/ldap/noslapd\nSLAPD_OPTIONS=""\n');
@@ -1071,6 +1095,7 @@ function slapdStarten(w: Welt): string | null {
   const s = st(w); const d = s.slapd.d; const sv = s.slapd.s; if (!sv || d.laeuft) return null;
   d.pid = w.naechstePid++;
   journal(w, d, 'slapd', `@(#) $OpenLDAP: slapd 2.5.13+dfsg-5 (Feb  8 2023 01:57:20) $\n\tDebian OpenLDAP Maintainers <pkg-openldap-devel@lists.alioth.debian.org>`);
+  if (!hat(w, '/var/lib/ldap/data.mdb')) { sv.eintraege = []; datei(w, '/var/lib/ldap/data.mdb', '\u0007BIN:65536', 0o600, 'openldap', 'openldap'); datei(w, '/var/lib/ldap/lock.mdb', '\u0007BIN:8192', 0o600, 'openldap', 'openldap'); }
   const m = meta(w, '/var/lib/ldap/data.mdb');
   if (m.owner !== 'openldap') {
     journal(w, d, 'slapd', `mdb_db_open: database "${sv.suffix}" cannot be opened: Permission denied (13). Restore from backup!`);
@@ -1151,13 +1176,13 @@ function modul(w: Welt, z: PamZeile, typ: string, q: PamAnfrage, melden: string[
     case 'pam_deny': return typ === 'auth' ? 'auth_err' : 'perm_denied';
     case 'pam_rootok': return q.wer === 'root' ? 'success' : 'auth_err';
     case 'pam_unix': {
-      if (!u) return 'user_unknown';
+      if (!u) return typ === 'account' && st(w).sssd.d.laeuft && nssLdap(w, 'passwd').some((y) => y.split(':')[0] === q.user) ? 'success' : 'user_unknown';
       const sh = shadow(w).find((x) => x[0] === q.user);
       if (typ === 'account') { const exp = Number(sh?.[7] || 0); if (exp && exp <= Math.floor(w.uhr / 86400000)) return 'acct_expired'; return 'success'; }
       if (typ !== 'auth') return 'success';
       if (!sh || sh[1].startsWith('!') || sh[1] === '*') return 'auth_err';
       if (sh[1] === '' && z.args.includes('nullok')) return 'success';
-      return q.pw !== null && st(w).pw[q.user] === q.pw && sh[1] === pwHash(q.user, q.pw) ? 'success' : 'auth_err';
+      return q.pw !== null && st(w).pw[q.user] === q.pw && (sh[1] === pwHash(q.user, q.pw) || sh[1] === st(w).ur?.[q.user]) ? 'success' : 'auth_err';
     }
     case 'pam_sss': case 'pam_ldap': {
       const e = ldapBenutzer(w, q.user); if (!e) return st(w).sssd.d.laeuft ? 'user_unknown' : 'authinfo_unavail';
@@ -1273,7 +1298,7 @@ function serverFuer(w: Welt, uri: string): LdapServer | null {
   if (['localhost', '127.0.0.1', 'werkstatt', 'werkstatt.lab.example.org', WERKSTATT, ''].includes(h)) return s.slapd.s && s.slapd.d.laeuft ? s.slapd.s : null;
   return null;
 }
-interface LOpts { x: boolean; H: string | null; b: string | null; D: string | null; w: string | null; W: boolean; LLL: number; s: string; f: string | null; Y: string | null; ZZ: boolean; c: boolean; rest: string[]; a: boolean; S: boolean; snew: string | null; r: boolean; n: boolean }
+interface LOpts { x: boolean; H: string | null; b: string | null; D: string | null; w: string | null; W: boolean; LLL: number; s: string; f: string | null; Y: string | null; ZZ: boolean; c: boolean; rest: string[]; a: boolean; S: boolean; snew: string | null; r: boolean; n: boolean; Q?: boolean }
 function lopts(a: string[]): LOpts {
   const o: LOpts = { x: false, H: null, b: null, D: null, w: null, W: false, LLL: 0, s: 'sub', f: null, Y: null, ZZ: false, c: false, rest: [], a: false, S: false, snew: null, r: false, n: false };
   for (let i = 0; i < a.length; i++) {
@@ -1281,7 +1306,7 @@ function lopts(a: string[]): LOpts {
     if (x === '-x') o.x = true; else if (x === '-H') o.H = a[++i]; else if (x === '-h') o.H = 'ldap://' + a[++i]; else if (x === '-b') o.b = a[++i]; else if (x === '-D') o.D = a[++i];
     else if (x === '-w') o.w = a[++i]; else if (x === '-W') o.W = true; else if (/^-L+$/.test(x)) o.LLL = x.length - 1; else if (x === '-s') o.s = a[++i]; else if (x === '-f') o.f = a[++i];
     else if (x === '-Y') o.Y = a[++i]; else if (x === '-ZZ' || x === '-Z') o.ZZ = true; else if (x === '-c') o.c = true; else if (x === '-a') o.a = true; else if (x === '-S') o.S = true; else if (x === '-s' ) o.snew = a[++i];
-    else if (x === '-r') o.r = true; else if (x === '-n') o.n = true; else if (x === '-v' || x === '-Q' || x === '-N') continue; else if (x === '-o') i++;
+    else if (x === '-r') o.r = true; else if (x === '-n') o.n = true; else if (x === '-Q') o.Q = true; else if (x === '-v' || x === '-N') continue; else if (x === '-o') i++;
     else if (/^-[xLWZcanr]+$/.test(x)) { for (const c of x.slice(1)) { if (c === 'x') o.x = true; if (c === 'L') o.LLL++; if (c === 'W') o.W = true; if (c === 'Z') o.ZZ = true; if (c === 'c') o.c = true; if (c === 'a') o.a = true; if (c === 'n') o.n = true; if (c === 'r') o.r = true; } }
     else o.rest.push(x);
   }
@@ -1297,15 +1322,16 @@ function verbinden(w: Welt, o: LOpts, prog: string, pw: string | null, root: boo
     if (!uri.startsWith('ldapi')) return fehler(`SASL/EXTERNAL authentication started\nldap_sasl_interactive_bind: Unknown authentication method (-6)\n\tadditional info: SASL(-4): no mechanism available: `, 6);
     const s = st(w); if (!s.slapd.s || !s.slapd.d.laeuft) return fehler(`ldap_sasl_interactive_bind: Can't contact LDAP server (-1)`, 255);
     const kopf = `SASL/EXTERNAL authentication started\nSASL username: gidNumber=${root ? 0 : 1000}+uidNumber=${root ? 0 : 1000},cn=peercred,cn=external,cn=auth\nSASL SSF: 0`;
-    return { sv: s.slapd.s, wer: root ? 'gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth' : `gidNumber=1000+uidNumber=1000,cn=peercred,cn=external,cn=auth`, extern: true, uri: kopf };
+    return { sv: s.slapd.s, wer: root ? 'gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth' : `gidNumber=1000+uidNumber=1000,cn=peercred,cn=external,cn=auth`, extern: true, uri: o.Q ? '' : kopf };
   }
   if (!o.x) return fehler(`SASL/SCRAM-SHA-512 authentication started\nldap_sasl_interactive_bind: Invalid credentials (49)\n\tadditional info: SASL(-13): user not found: no secret in database`.replace(/.*\n/, '').replace(/^/, 'ldap_sasl_interactive_bind: Unknown authentication method (-6)\n\tadditional info: SASL(-4): no mechanism available: No worthy mechs found').split('\n').slice(0, 2).join('\n'), 6);
   const sv = serverFuer(w, uri);
   if (!sv || !sv.laeuft) return fehler(`ldap_${o.D || pw ? 'bind' : prog === 'ldapsearch' ? 'sasl_bind' : 'bind'}: Can't contact LDAP server (-1)`.replace('sasl_bind', 'sasl_bind(SIMPLE)'), 255);
+  const caOk = () => /^(never|allow)$/i.test(conf.TLS_REQCERT ?? '') || (text(w, conf.TLS_CACERT ?? '/etc/ssl/certs/ca-certificates.crt') ?? '').includes('Werkstatt Labor CA');
+  if (uri.startsWith('ldaps://') && !caOk()) return fehler(`ldap_sasl_bind(SIMPLE): Can't contact LDAP server (-1)\n\tadditional info: error:0A000086:SSL routines::certificate verify failed (self-signed certificate in certificate chain)`, 255);
   if (o.ZZ) {
     if (!sv.tls) return fehler('ldap_start_tls: Protocol error (2)\n\tadditional info: unsupported extended operation', 2);
-    const ca = conf.TLS_CACERT ?? '/etc/ssl/certs/ca-certificates.crt'; const t = text(w, ca) ?? '';
-    if (!t.includes('Werkstatt Labor CA')) return fehler('ldap_start_tls: Connect error (-11)\n\tadditional info: error:0A000086:SSL routines::certificate verify failed (self-signed certificate in certificate chain)', 255);
+    if (!caOk()) return fehler('ldap_start_tls: Connect error (-11)\n\tadditional info: error:0A000086:SSL routines::certificate verify failed (self-signed certificate in certificate chain)', 255);
   }
   if (o.D) {
     const p = pw ?? '';
@@ -1319,20 +1345,27 @@ function logLdap(w: Welt, sv: LdapServer, t: string) {
   if (sv.name !== 'werkstatt') return; const s = st(w); if (!/stats|256|any|-1/i.test(sv.loglevel)) return;
   sv.conn++; journal(w, s.slapd.d, 'slapd', `conn=${sv.conn} op=0 ${t}`);
 }
-const slappw = (p: string) => { let h = 5381; for (const c of p) h = (h * 33 + c.charCodeAt(0)) >>> 0; return b64(`${h.toString(36)}${p.length}salz`).slice(0, 32); };
+const slappw = (p: string) => { let h = 5381; for (const c of p) h = (h * 33 + c.charCodeAt(0)) >>> 0; let roh = ''; let x = h; for (let i = 0; i < 24; i++) { x = (x * 1103515245 + 12345) >>> 0; roh += String.fromCharCode(x >>> 24); } return btoa(roh); };
+// Auszüge aus den Schemata von OpenLDAP (je ein Attributtyp und eine Objektklasse, gekürzt)
+const SCHEMA_PROBE: Record<string, Attrs> = {
+  core: { olcattributetypes: ["{0}( 2.5.4.3 NAME ( 'cn' 'commonName' ) DESC 'RFC4519: common name(s) for which the entity is known by' SUP name )"], olcobjectclasses: ["{0}( 2.5.6.6 NAME 'person' DESC 'RFC2256: a person' SUP top STRUCTURAL MUST ( sn $ cn ) MAY ( userPassword $ telephoneNumber $ seeAlso $ description ) )"] },
+  cosine: { olcattributetypes: ["{0}( 0.9.2342.19200300.100.1.3 NAME ( 'mail' 'rfc822Mailbox' ) DESC 'RFC1274: RFC822 Mailbox' EQUALITY caseIgnoreIA5Match SUBSTR caseIgnoreIA5SubstringsMatch SYNTAX 1.3.6.1.4.1.1466.115.121.1.26{256} )"] },
+  nis: { olcattributetypes: ["{0}( 1.3.6.1.1.1.1.0 NAME 'uidNumber' DESC 'RFC2307: An integer uniquely identifying a user in an administrative domain' EQUALITY integerMatch ORDERING integerOrderingMatch SYNTAX 1.3.6.1.4.1.1466.115.121.1.27 SINGLE-VALUE )"], olcobjectclasses: ["{0}( 1.3.6.1.1.1.2.0 NAME 'posixAccount' DESC 'Abstraction of an account with POSIX attributes' SUP top AUXILIARY MUST ( cn $ uid $ uidNumber $ gidNumber $ homeDirectory ) MAY ( userPassword $ loginShell $ gecos $ description ) )"] },
+  inetorgperson: { olcobjectclasses: ["{0}( 2.16.840.1.113730.3.2.2 NAME 'inetOrgPerson' DESC 'RFC2798: Internet Organizational Person' SUP organizationalPerson STRUCTURAL MAY ( audio $ businessCategory $ carLicense $ departmentNumber $ displayName $ employeeNumber $ employeeType $ givenName $ homePhone $ homePostalAddress $ initials $ jpegPhoto $ labeledURI $ mail $ manager $ mobile $ o $ pager $ photo $ roomNumber $ secretary $ uid $ userCertificate $ x500uniqueIdentifier $ preferredLanguage $ userSMIMECertificate $ userPKCS12 ) )"] },
+};
 function cnConfig(w: Welt, sv: LdapServer): Eintrag[] {
   const e = (dn: string, a: Attrs): Eintrag => ({ dn, a, op: {} });
   return [
     e('cn=config', { objectclass: ['olcGlobal'], cn: ['config'], olcargsfile: ['/var/run/slapd/slapd.args'], olcloglevel: [sv.loglevel], olcpidfile: ['/var/run/slapd/slapd.pid'], olctoolthreads: ['1'] }),
     e('cn=module{0},cn=config', { objectclass: ['olcModuleList'], cn: ['module{0}'], olcmodulepath: ['/usr/lib/ldap'], olcmoduleload: ['{0}back_mdb'] }),
     e('cn=schema,cn=config', { objectclass: ['olcSchemaConfig'], cn: ['schema'] }),
-    ...['core', 'cosine', 'nis', 'inetorgperson'].map((n, i) => e(`cn={${i}}${n},cn=schema,cn=config`, { objectclass: ['olcSchemaConfig'], cn: [`{${i}}${n}`] })),
+    ...['core', 'cosine', 'nis', 'inetorgperson'].map((n, i) => e(`cn={${i}}${n},cn=schema,cn=config`, { objectclass: ['olcSchemaConfig'], cn: [`{${i}}${n}`], ...SCHEMA_PROBE[n] })),
     e('olcDatabase={-1}frontend,cn=config', { objectclass: ['olcDatabaseConfig', 'olcFrontendConfig'], olcdatabase: ['{-1}frontend'], olcaccess: ['{0}to * by dn.exact=gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth manage by * break', '{1}to dn.exact="" by * read', '{2}to dn.base="cn=Subschema" by * read'], olcsizelimit: ['500'] }),
     e('olcDatabase={0}config,cn=config', { objectclass: ['olcDatabaseConfig'], olcdatabase: ['{0}config'], olcaccess: ['{0}to * by dn.exact=gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth manage by * break'], olcrootdn: ['cn=admin,cn=config'] }),
     e('olcDatabase={1}mdb,cn=config', { objectclass: ['olcDatabaseConfig', 'olcMdbConfig'], olcdatabase: ['{1}mdb'], olcdbdirectory: ['/var/lib/ldap'], olcsuffix: [sv.suffix], olcaccess: [...sv.acl], olclastmod: ['TRUE'], olcrootdn: [sv.rootdn], olcrootpw: [`{SSHA}${slappw(sv.rootpw)}`], olcdbcheckpoint: ['512 30'], olcdbindex: [...sv.index], olcdbmaxsize: ['1073741824'] }),
   ];
 }
-function cnConfigName(a: string) { const m: Record<string, string> = { olcloglevel: 'olcLogLevel', olcaccess: 'olcAccess', olcdbindex: 'olcDbIndex', olcsuffix: 'olcSuffix', olcrootdn: 'olcRootDN', olcrootpw: 'olcRootPW', olcdatabase: 'olcDatabase', olcdbdirectory: 'olcDbDirectory', olcmodulepath: 'olcModulePath', olcmoduleload: 'olcModuleLoad', olcargsfile: 'olcArgsFile', olcpidfile: 'olcPidFile', olctoolthreads: 'olcToolThreads', olclastmod: 'olcLastMod', olcdbcheckpoint: 'olcDbCheckpoint', olcdbmaxsize: 'olcDbMaxSize', olcsizelimit: 'olcSizeLimit' }; return m[a] ?? attrName(a); }
+function cnConfigName(a: string) { const m: Record<string, string> = { olcloglevel: 'olcLogLevel', olcaccess: 'olcAccess', olcdbindex: 'olcDbIndex', olcsuffix: 'olcSuffix', olcrootdn: 'olcRootDN', olcrootpw: 'olcRootPW', olcdatabase: 'olcDatabase', olcdbdirectory: 'olcDbDirectory', olcmodulepath: 'olcModulePath', olcmoduleload: 'olcModuleLoad', olcargsfile: 'olcArgsFile', olcpidfile: 'olcPidFile', olctoolthreads: 'olcToolThreads', olclastmod: 'olcLastMod', olcdbcheckpoint: 'olcDbCheckpoint', olcdbmaxsize: 'olcDbMaxSize', olcsizelimit: 'olcSizeLimit', olcattributetypes: 'olcAttributeTypes', olcobjectclasses: 'olcObjectClasses' }; return m[a] ?? attrName(a); }
 function suchen(w: Welt, ses: Sitzung, basis: string, scope: string, filter: Filter, attrs: string[]): { e: Eintrag[]; code: number; matched?: string } {
   const istConfig = unter(basis, 'cn=config');
   if (istConfig) {
@@ -1341,6 +1374,7 @@ function suchen(w: Welt, ses: Sitzung, basis: string, scope: string, filter: Fil
     return { e: alle.filter((x) => (scope === 'base' ? x === b : scope === 'one' ? normDn(elternDn(x.dn)) === normDn(basis) : unter(x.dn, basis))).filter((x) => passt(x, filter)), code: 0 };
   }
   const sv = ses.sv;
+  if (normDn(basis) === '' && scope === 'base') return { e: [{ dn: '', a: { objectclass: ['top', 'OpenLDAProotDSE'], namingcontexts: [sv.suffix], supportedldapversion: ['3'] }, op: {} }].filter((x) => passt(x, filter)), code: 0 };
   if (!unter(basis, sv.suffix) && normDn(basis) !== '') return { e: [], code: 32 };
   const b = sv.eintraege.find((x) => normDn(x.dn) === normDn(basis));
   if (!b) { let m = basis; while (m && !sv.eintraege.some((x) => normDn(x.dn) === normDn(m))) m = elternDn(m); return { e: [], code: 32, matched: m || undefined }; }
@@ -1416,7 +1450,7 @@ function aendernBlock(w: Welt, ses: Sitzung, b: LdifBlock): { code: number; info
   }
   return { code: 53, info: 'modrdn wird im Simulator nicht unterstützt' };
 }
-function hashUmkehr(w: Welt, v: string): string | null { const kand = ['geheim', 'Verzeichnis2026', 'Ldap2026', 'Lager2026', 'Azubi2026', 'Start2026', 'Admin2026', ...Object.values(st(w).pw)]; return kand.find((p) => `{SSHA}${slappw(p)}` === v) ?? null; }
+function hashUmkehr(w: Welt, v: string): string | null { const bek = st(w).hashes?.[v]; if (bek !== undefined) return bek; const kand = ['geheim', 'Verzeichnis2026', 'Ldap2026', 'Lager2026', 'Azubi2026', 'Start2026', 'Admin2026', ...Object.values(st(w).pw)]; return kand.find((p) => `{SSHA}${slappw(p)}` === v) ?? null; }
 function ergebnisZeilen(prog: string, code: number, info?: string, matched?: string) { return [`${prog}: ${ERR[code] ?? 'Other (e.g., implementation specific) error'} (${code})`, ...(matched ? [`\tmatched DN: ${matched}`] : []), ...(info ? [`\tadditional info: ${info}`] : [])].join('\n'); }
 
 // =====================================================================================================
@@ -1504,7 +1538,7 @@ export function clientsBefehle(alt: Record<string, B>): Record<string, B> {
   });
 
   // ---------- PAM ----------
-  b.pamtester = mit('pamtester', (w, a, _i, r) => {
+  b.pamtester = mit('pamtester', (w, a, stdin, r) => {
     if (!hat(w, '/usr/bin/pamtester')) return nf('pamtester');
     const v = a.includes('-v') || a.includes('--verbose'); const rest = a.filter((x) => !x.startsWith('-'));
     const [dienst, user, ...ops] = rest;
@@ -1532,6 +1566,7 @@ export function clientsBefehle(alt: Record<string, B>): Record<string, B> {
       }
       return out.join('\n');
     };
+    if (stdin && ops.includes('authenticate')) { const t0 = lauf(stdin.split('\n')[0]); const f = t0.endsWith('\u0000FEHLER'); let t = f ? t0.slice(0, -7) : t0; t = t.includes('operation - authenticate\n') ? t.replace('operation - authenticate\n', 'operation - authenticate\nPasswort: ') : 'Passwort: ' + t; return f ? { out: '', err: t, code: 1 } : ok(t); }
     if (!ops.includes('authenticate')) { const t = lauf(null); return t.endsWith('\u0000FEHLER') ? fehler(t.slice(0, -7), 1) : ok(t); }
     K.dialog(w, (v ? kopf.join('\n') + '\npamtester: performing operation - authenticate\n' : '') + 'Passwort: ', (pw) => { const t = lauf(pw); const sauber = t.replace('\u0000FEHLER', '').split('\n').filter((z) => !(v && (z.startsWith('pamtester: invoking') || z === 'pamtester: performing operation - authenticate'))).join('\n'); w.letzterCode = t.endsWith('\u0000FEHLER') ? 1 : 0; return sauber; });
     return ok();
@@ -1617,11 +1652,11 @@ export function clientsBefehle(alt: Record<string, B>): Record<string, B> {
     if (quelle === null) return fehler(`${prog}: ${o.f}: Datei oder Verzeichnis nicht gefunden`, 1);
     const l = ldifLesen(quelle, art === 'add' || o.a ? 'add' : 'modify');
     if ('fehler' in l) return fehler(`${prog}: invalid format (line ${l.zeile}) entry: ""`, 1);
-    const out: string[] = ses.extern ? [ses.uri] : [];
+    const out: string[] = ses.extern && ses.uri ? [ses.uri] : [];
     for (const b of l.bloecke) {
       out.push(b.art === 'add' ? `adding new entry "${b.dn}"` : b.art === 'delete' ? `deleting entry "${b.dn}"` : `modifying entry "${b.dn}"`);
       const r = aendernBlock(w, ses, b);
-      if (r.code !== 0) { out.push(ergebnisZeilen(b.art === 'add' ? 'ldap_add' : b.art === 'delete' ? 'ldap_delete' : 'ldap_modify', r.code, r.info, r.matched)); if (!o.c) return { out: out.slice(0, -1).join('\n'), err: out[out.length - 1], code: r.code }; }
+      if (r.code !== 0) { out.push(ergebnisZeilen(b.art === 'add' ? 'ldap_add' : b.art === 'delete' ? 'ldap_delete' : 'ldap_modify', r.code, r.info, r.matched)); if (!o.c) return { out: '', err: out.join('\n'), code: r.code }; }
       out.push('');
     }
     return ok(out.join('\n').replace(/\n$/, ''));
@@ -1660,8 +1695,9 @@ export function clientsBefehle(alt: Record<string, B>): Record<string, B> {
   const slap = (n: string, f: B): B => mit(n, (w, a, i, r) => { if (!hat(w, `/usr/sbin/${n}`)) return nf(n); if (!(r || w.root)) return fehler(n === 'slappasswd' ? '' : `${dk(w.uhr).replace(/^\w+ /, '')} could not stat config file "/etc/ldap/slapd.conf": Permission denied (13)`.replace(/^/, ''), 1); return f(w, a, i, r); });
   b.slappasswd = mit('slappasswd', (w, a) => {
     if (!hat(w, '/usr/sbin/slappasswd')) return nf('slappasswd');
-    const si = a.indexOf('-s'); if (si >= 0) return ok(`{SSHA}${slappw(a[si + 1] ?? '')}`);
-    K.dialog(w, 'New password: ', (p1) => { K.dialog(w, 'Re-enter new password: ', (p2) => { if (p1 !== p2) { w.letzterCode = 1; return 'Password values do not match'; } return `{SSHA}${slappw(p1)}`; }); return ''; });
+    const merk = (p: string) => { const h = `{SSHA}${slappw(p)}`; if (clientsAktiv(w)) { const x = st(w); x.hashes = { ...(x.hashes ?? {}), [h]: p }; } return h; };
+    const si = a.indexOf('-s'); if (si >= 0) return ok(merk(a[si + 1] ?? ''));
+    K.dialog(w, 'New password: ', (p1) => { K.dialog(w, 'Re-enter new password: ', (p2) => { if (p1 !== p2) { w.letzterCode = 1; return 'Password values do not match'; } return merk(p1); }); return ''; });
     return ok();
   });
   b.slapcat = slap('slapcat', (w, a) => {
@@ -1677,6 +1713,7 @@ export function clientsBefehle(alt: Record<string, B>): Record<string, B> {
     if (src === null) return fehler(`slapadd: could not open ${a[li + 1]}: Datei oder Verzeichnis nicht gefunden`);
     if (a.includes('-n') && a[a.indexOf('-n') + 1] === '0') return fehler('slapadd: (Im Simulator: cn=config nur mit ldapmodify -Y EXTERNAL ändern.)');
     const l = ldifLesen(src, 'add'); if ('fehler' in l) return fehler(`str2entry: entry -1 has no dn\nslapadd: could not parse entry (line=${l.zeile})`);
+    if (!hat(w, '/var/lib/ldap/data.mdb')) { sv.eintraege = []; datei(w, '/var/lib/ldap/data.mdb', '\u0007BIN:65536', 0o600, 'root', 'root'); datei(w, '/var/lib/ldap/lock.mdb', '\u0007BIN:8192', 0o600, 'root', 'root'); }
     for (const b2 of l.bloecke) {
       if (sv.eintraege.some((x) => normDn(x.dn) === normDn(b2.dn))) return fehler(`=> mdb_tool_entry_put: id2entry_add failed: MDB_KEYEXIST: Key/data pair already exists (-30799)\n=> mdb_tool_entry_put: txn_aborted! MDB_KEYEXIST: Key/data pair already exists (-30799)\nslapadd: could not add entry dn="${b2.dn}" (line=${b2.zeile}): txn_aborted! MDB_KEYEXIST: Key/data pair already exists (-30799)\nClosing DB...`);
       if (!a.includes('-u')) { const e = neuEintrag(b2.dn, b2.attrs.filter(([k]) => !/^(structuralObjectClass|entryUUID|creatorsName|createTimestamp|entryCSN|modifiersName|modifyTimestamp)$/i.test(k))); const f = schemaPruefen(e); if (f) return fehler(`slapadd: dn="${b2.dn}" (line=${b2.zeile}): (${f[0]}) ${f[2]}\nClosing DB...`); opAttrs(w, sv, e, sv.rootdn); sv.eintraege.push(e); }
@@ -1713,13 +1750,22 @@ export function clientsBefehle(alt: Record<string, B>): Record<string, B> {
     return fehler('Usage: sssctl COMMAND\n\nSSSD Status:\n  domain-list            List available domains\n  domain-status          Print information about domain\n  config-check           Perform static analysis of SSSD configuration');
   });
 
+  // ---------- base64 (coreutils) ----------
+  if (!alt.base64) b.base64 = (w, a, i) => {
+    const d = a.includes('-d') || a.includes('--decode'); const datei2 = a.find((x) => !x.startsWith('-'));
+    const t = datei2 ? text(w, K.pfad(w, datei2)) : i; if (t === null) return fehler(`base64: ${datei2}: Datei oder Verzeichnis nicht gefunden`);
+    if (d) { try { const bin2 = atob(t.replace(/\s+/g, '')); return ok(new TextDecoder().decode(Uint8Array.from(bin2, (c) => c.charCodeAt(0))).replace(/\n$/, '')); } catch { return fehler('base64: Ungültige Eingabe'); } }
+    return ok((b64(t).match(/.{1,76}/g) ?? ['']).join('\n'));
+  };
   // ---------- journalctl ----------
   b.journalctl = (w, a, i, r) => {
     if (!clientsAktiv(w)) return alt.journalctl(w, a, i, r);
-    const ui = a.findIndex((x) => x === '-u' || x === '--unit'); const u = (ui >= 0 ? a[ui + 1] : a.find((x) => x.startsWith('--unit='))?.slice(7))?.replace(/\.service$/, '');
+    const ui = a.findIndex((x) => x === '-u' || x === '--unit' || /^-[a-z]*u$/.test(x)); const u = (ui >= 0 ? a[ui + 1] : a.find((x) => x.startsWith('--unit='))?.slice(7))?.replace(/\.service$/, '');
     const s = st(w); const d = u === 'isc-dhcp-server' || u === 'dhcpd' ? s.dhcp.d : u === 'radvd' ? s.radvd.d : u === 'slapd' ? s.slapd.d : u === 'sssd' ? s.sssd.d : null;
     if (!d) return alt.journalctl(w, a, i, r);
-    const z = d.journal.map((e) => `${dk(e.ms)} ${w.host} ${e.text}`);
+    let z = d.journal.map((e) => `${dk(e.ms)} ${w.host} ${e.text}`);
+    const ni = a.findIndex((x) => x === '-n' || x === '--lines'); const nw = ni >= 0 ? a[ni + 1] : a.find((x) => /^-n\d+$|^--lines=/.test(x))?.replace(/^-n|^--lines=/, '');
+    const n = nw !== undefined ? Number(nw) : a.some((x) => /^-[a-z]*e/.test(x)) ? 1000 : NaN; if (n >= 0) z = z.slice(Math.max(0, z.length - n));
     return ok(z.length ? z.join('\n') : '-- No entries --');
   };
 
@@ -1876,12 +1922,12 @@ export function clientsSystemctl(w: Welt, a: string[], root: boolean): Ergebnis 
 // =====================================================================================================
 function opt(t: string): Record<string, string> { const r: Record<string, string> = {}; for (const x of t.split(',').filter(Boolean)) { const k = x.indexOf('='); r[k < 0 ? x : x.slice(0, k)] = k < 0 ? '1' : x.slice(k + 1); } return r; }
 export function zustandClients(w: Welt, s: string): boolean | undefined {
-  if (!/^(dhcpd|dhcp|dhcpopt|radvd|slaac|pam|pamlimit|pwqual|ldap|ldapacl|slapd|sssd|nss)[:(~=]/.test(s)) return undefined;
+  if (!/^(dhcpd|dhcplease|dhcpopt|radvd|slaac|pam|pamlimit|pwqual|ldap|ldapacl|ldapbind|slapd|sssd|nss)[:(~=]/.test(s)) return undefined;
   if (!clientsAktiv(w)) return false;
   const x = st(w); let m;
   if (s === 'dhcpd:laeuft') return x.dhcp.d.laeuft;
   if (s === 'dhcpd:konf-ok') return dhcpPruefen(w, '/etc/dhcp/dhcpd.conf').ok;
-  if ((m = s.match(/^dhcp:([\w-]+)=(.*)$/))) { const c = DHCP_CLIENTS.find((y) => y.name === m![1]); const l = x.dhcp.leases.find((y) => y.mac === c?.mac); return x.dhcp.d.laeuft && (m[2] === 'keine' ? !l : l?.ip === m[2]); }
+  if ((m = s.match(/^dhcplease:([\w-]+)=(.*)$/))) { const c = DHCP_CLIENTS.find((y) => y.name === m![1]); const l = x.dhcp.leases.find((y) => y.mac === c?.mac); return x.dhcp.d.laeuft && (m[2] === 'keine' ? !l : l?.ip === m[2]); }
   if ((m = s.match(/^dhcpopt:([\w-]+)~(.*)$/))) {
     const c = DHCP_CLIENTS.find((y) => y.name === m![1]); const l = x.dhcp.leases.find((y) => y.mac === c?.mac); if (!l || !x.dhcp.d.laeuft) return false;
     const r = dhcpPruefen(w, '/etc/dhcp/dhcpd.conf'); if (!r.modell) return false; const md = r.modell;
@@ -1905,7 +1951,12 @@ export function zustandClients(w: Welt, s: string): boolean | undefined {
     const e = sv.eintraege.find((y) => normDn(y.dn) === normDn(m![2])); if (!e) return false;
     return !m[3] || new RegExp(m[3], 'm').test(ldifAus(e, null));
   }
-  if ((m = s.match(/^ldapacl:(srv1|werkstatt):(.+?):(\w+):(anonym|[^=]+)=(\w+)$/))) {
+  if ((m = s.match(/^ldapbind:(srv1|werkstatt):(.+)\/([^/]+)$/))) {
+    const sv = m[1] === 'srv1' ? x.srv1 : x.slapd.s; if (!sv) return false;
+    const e = sv.eintraege.find((y) => normDn(y.dn) === normDn(m![2])); const pw = m[3]; if (normDn(m[2]) === normDn(sv.rootdn)) return sv.rootpw === pw;
+    return !!e && (e.a.userpassword ?? []).some((v) => v === pw || v === `{SSHA}${slappw(pw)}`);
+  }
+  if ((m = s.match(/^ldapacl:(srv1|werkstatt):(.+?):(\w+):(anonym|.+)=(\w+)$/))) {
     const sv = m[1] === 'srv1' ? x.srv1 : x.slapd.s; if (!sv) return false;
     const e = sv.eintraege.find((y) => normDn(y.dn) === normDn(m![2])); if (!e) return false;
     return aclRecht(sv, e, m[3].toLowerCase(), m[4] === 'anonym' ? null : m[4]) === m[5];

@@ -1,0 +1,191 @@
+---
+id: l2-11-1
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: dhcp
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Pakete und Dienste"
+    v: "Debian: isc-dhcp-server, Dienst isc-dhcp-server, Schnittstellen in /etc/default/isc-dhcp-server (INTERFACESv4) · Red Hat: dhcp-server, Dienst dhcpd · Ports UDP 67 (Server), 68 (Client)"
+  - t: "Dateien"
+    v: "/etc/dhcp/dhcpd.conf · /var/lib/dhcp/dhcpd.leases (Red Hat: /var/lib/dhcpd/) · Meldungen im Journal bzw. /var/log/syslog"
+  - t: "Prüfen"
+    v: "dhcpd -t (Konfiguration) · dhcpd -T (Leases) · journalctl -u isc-dhcp-server · dhcp-lease-list · arp -n bzw. ip neigh"
+  - t: "Aufbau"
+    v: "subnet NETZ netmask MASKE { range VON BIS; option routers …; } · host NAME { hardware ethernet MAC; fixed-address IP; } · jede Anweisung endet mit ;"
+karten:
+  - f: "Wie heißt die Konfigurationsdatei des ISC-DHCP-Servers?"
+    a: ["/etc/dhcp/dhcpd.conf", "dhcpd.conf"]
+  - f: "In welcher Datei hält dhcpd die vergebenen Adressen fest?"
+    a: ["/var/lib/dhcp/dhcpd.leases", "dhcpd.leases"]
+  - f: "Mit welcher Option prüft dhcpd nur die Konfiguration?"
+    a: ["-t", "dhcpd -t"]
+  - f: "Welche vier Nachrichten tauschen Client und Server bei einer neuen Adresse aus?"
+    a: ["DHCPDISCOVER, DHCPOFFER, DHCPREQUEST, DHCPACK", "DISCOVER OFFER REQUEST ACK", "DORA"]
+  - f: "Mit welcher Anweisung bekommt ein Rechner immer dieselbe Adresse?"
+    a: ["fixed-address", "host"]
+  - f: "Welche Option verteilt das Standard-Gateway?"
+    a: ["option routers", "routers"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Bisher verteilt der Router im Labor die Adressen. Er kann aber weder feste Adressen für den Laserdrucker noch den eigenen Nameserver auf werkstatt mitgeben, und jedes Mal, wenn er neu startet, bekommt max-pc eine andere Adresse. Lena will das auf werkstatt übernehmen. **Deine Mission: Richte den ISC-DHCP-Server auf werkstatt ein, gib dem Laserdrucker seine feste Adresse und kontrolliere die Vergaben.** Lernziel 210.1.
+
+## DHCP in vier Nachrichten
+
+<Karte nr={1} titel="DISCOVER, OFFER, REQUEST, ACK">
+Ein Rechner ohne Adresse ruft per Broadcast ins Netz (UDP von Port 68 an Port 67). Der Austausch heißt nach den Anfangsbuchstaben oft **DORA**:
+
+| Nachricht | Wer | Inhalt |
+|---|---|---|
+| **DHCPDISCOVER** | Client, Broadcast | „Gibt es hier einen DHCP-Server?“ mit der eigenen MAC-Adresse |
+| **DHCPOFFER** | Server | Angebot: Adresse, Maske, Gateway, DNS, Gültigkeit |
+| **DHCPREQUEST** | Client, Broadcast | „Ich nehme das Angebot von Server X“, damit andere Server ihr Angebot zurückziehen |
+| **DHCPACK** | Server | Bestätigung, ab jetzt gilt die Adresse |
+
+Lehnt der Server eine gewünschte Adresse ab, schickt er **DHCPNAK**. Gibt ein Client seine Adresse zurück, heißt das DHCPRELEASE. Die Adresse ist nur geliehen (**Lease**): Nach der Hälfte der Zeit fragt der Client beim selben Server nach Verlängerung.
+
+Der Vorgänger **BOOTP** kannte nur feste Zuordnungen von MAC zu Adresse und wird heute noch zum Booten über das Netz genutzt. dhcpd beantwortet BOOTP-Anfragen, wenn `allow bootp;` gesetzt ist, `filename` und `next-server` nennen dabei Bootdatei und TFTP-Server.
+
+Auf Debian heißt das Paket und der Dienst **isc-dhcp-server**, auf Red Hat Paket **dhcp-server** und Dienst **dhcpd**. Das Programm ist in beiden Fällen /usr/sbin/dhcpd. ISC entwickelt den DHCP-Server seit 2022 nicht mehr weiter und empfiehlt Kea als Nachfolger, die Prüfung 202 in Version 4.5 fragt aber dhcpd ab.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Ablauf" fragen={[
+  { frage: 'Warum schickt der Client auch DHCPREQUEST als Broadcast, obwohl er den Server schon kennt?', richtig: 'Damit alle anderen DHCP-Server sehen, dass ihr Angebot nicht angenommen wurde', falsch: ['Weil der Client die Adresse des Servers noch nicht speichern darf', 'Weil Router nur Broadcasts an den Server weiterleiten'], erklaerung: 'Mehrere Server können Angebote machen. Mit dem Broadcast erfahren alle, welches gewählt wurde.' },
+  { frage: 'Wie heißt der DHCP-Dienst auf AlmaLinux?', richtig: 'dhcpd', falsch: ['isc-dhcp-server', 'dhclient'], erklaerung: 'Debian: isc-dhcp-server. dhclient ist der Client.' },
+]} />
+
+## Die dhcpd.conf
+
+<Karte nr={2} titel="Global, subnet, host">
+Die Datei **/etc/dhcp/dhcpd.conf** besteht aus Anweisungen, die mit **;** enden, und Blöcken in **`{ }`**. Was außerhalb jedes Blocks steht, gilt global.
+
+```
+option domain-name "lab.example.org";
+option domain-name-servers 192.168.1.23;
+default-lease-time 3600;          # Sekunden, wenn der Client nichts wünscht
+max-lease-time 7200;              # mehr gibt es nicht
+authoritative;                    # dieser Server ist für das Netz zuständig
+
+subnet 192.168.1.0 netmask 255.255.255.0 {
+  range 192.168.1.100 192.168.1.149;
+  option routers 192.168.1.1;
+  option broadcast-address 192.168.1.255;
+}
+
+host laser {
+  hardware ethernet 52:54:00:1a:2b:40;
+  fixed-address 192.168.1.40;
+}
+```
+
+- **subnet … netmask …** beschreibt ein Netz. dhcpd bedient nur Schnittstellen, deren Netz hier steht. Fehlt es, meldet er `No subnet declaration for enp0s31f6` und am Ende `Not configured to listen on any interfaces!`.
+- **range** nennt den Bereich für freie Vergabe. Eine range außerhalb des subnet ist ein Fehler (`bad range`).
+- **option** verteilt Werte an die Clients: routers (Gateway), domain-name-servers, domain-name, ntp-servers, broadcast-address.
+- **host** ordnet einer MAC eine feste Adresse zu. host-Blöcke gelten immer global, auch wenn sie innerhalb eines subnet stehen. Die feste Adresse gehört **nicht** in die range, sonst warnt dhcpd beim Start `Dynamic and static leases present`.
+- **group** fasst Hosts mit gemeinsamen Optionen zusammen, **pool** teilt eine range mit eigenen Regeln ab (etwa `deny unknown-clients;`), **shared-network** fasst mehrere logische Netze auf einem Kabel zusammen.
+
+Optionen gelten vom Allgemeinen zum Besonderen: global, shared-network, subnet, group, host. Der engste Block gewinnt.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Anweisungen" aufgabe="Ordne jeder Anweisung ihre Wirkung zu." paare={[
+  { links: 'range', rechts: 'Bereich für frei vergebene Adressen' },
+  { links: 'option routers', rechts: 'Standard-Gateway der Clients' },
+  { links: 'option domain-name-servers', rechts: 'Nameserver der Clients' },
+  { links: 'fixed-address', rechts: 'feste Adresse für einen host' },
+  { links: 'max-lease-time', rechts: 'längste mögliche Ausleihe in Sekunden' },
+  { links: 'authoritative', rechts: 'Server darf falsche Wünsche mit DHCPNAK ablehnen' },
+]} extra={['Schnittstelle, auf der der Server lauscht']} />
+
+## Prüfen, starten, beobachten
+
+<Karte nr={3} titel="dhcpd -t, Journal und Leases">
+Vor jedem Neustart lohnt **dhcpd -t**. Es liest die Datei und nennt Fehler mit Zeile und Stelle:
+
+```
+$ sudo dhcpd -t
+/etc/dhcp/dhcpd.conf line 5: semicolon expected.
+max-lease-time
+             ^
+Configuration file errors encountered -- exiting
+```
+
+Gemeldet wird die Zeile, in der dhcpd das fehlende Semikolon bemerkt, also oft die Zeile **nach** dem Fehler. `dhcpd -T` prüft entsprechend die Leases-Datei.
+
+Auf Debian steht in **/etc/default/isc-dhcp-server**, auf welchen Schnittstellen der Dienst lauscht (`INTERFACESv4="enp0s31f6"`). Leer heißt: alle mit passendem subnet.
+
+dhcpd schreibt über syslog mit der Facility daemon, also ins Journal und auf Debian mit rsyslog nach /var/log/syslog:
+
+```
+dhcpd[4013]: DHCPDISCOVER from 52:54:00:1a:2b:41 via enp0s31f6
+dhcpd[4013]: DHCPOFFER on 192.168.1.100 to 52:54:00:1a:2b:41 (max-pc) via enp0s31f6
+dhcpd[4013]: DHCPREQUEST for 192.168.1.100 (192.168.1.23) from 52:54:00:1a:2b:41 (max-pc) via enp0s31f6
+dhcpd[4013]: DHCPACK on 192.168.1.100 to 52:54:00:1a:2b:41 (max-pc) via enp0s31f6
+```
+
+Jede freie Vergabe hängt dhcpd an **/var/lib/dhcp/dhcpd.leases** an (Red Hat: /var/lib/dhcpd/dhcpd.leases). Die Zeiten dort sind UTC, der jeweils letzte Block für eine Adresse gilt. Feste Adressen aus host-Blöcken stehen nicht darin. `dhcp-lease-list` zeigt die Datei als Tabelle. Welche MAC zu welcher Adresse gehört, zeigt auch der ARP-Cache des Servers mit `arp -n` oder `ip neigh`.
+</Karte>
+
+<Merke>Jede Anweisung in dhcpd.conf endet mit Semikolon. Ohne subnet für das eigene Netz lauscht dhcpd nirgends. Feste Adressen gehören nicht in die range. dhcpd -t prüft, das Journal zeigt DISCOVER, OFFER, REQUEST und ACK, dhcpd.leases die freien Vergaben.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Fehler" fragen={[
+  { frage: 'dhcpd -t meldet „line 12: semicolon expected.“ In Zeile 12 steht ein korrektes range. Wo liegt der Fehler wahrscheinlich?', richtig: 'Am Ende von Zeile 11 oder einer Zeile davor fehlt das Semikolon', falsch: ['In Zeile 12 fehlt ein Semikolon vor dem Wort range', 'Die range liegt außerhalb des subnet und muss in Zeile 12 verschoben werden'], erklaerung: 'Der Parser merkt das fehlende Semikolon erst, wenn das nächste Wort kommt.' },
+  { frage: 'Der Dienst startet, im Journal steht aber „No subnet declaration for enp0s31f6“ und „Not configured to listen on any interfaces!“. Was fehlt?', richtig: 'Ein subnet-Block für das Netz von enp0s31f6', falsch: ['Eine range im globalen Teil der dhcpd.conf', 'Die Option authoritative für die Schnittstelle'], erklaerung: 'dhcpd bedient nur Netze, die er kennt.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Netz und Drucker" aufgabe="Ergänze die dhcpd.conf und die Prüfung."
+  code={`subnet 192.168.1.0 ___ 255.255.255.0 {
+    ___ 192.168.1.100 192.168.1.149;
+    option ___ 192.168.1.1;
+  }
+  host laser {
+    hardware ___ 52:54:00:1a:2b:40;
+    ___ 192.168.1.40;
+  }
+
+$ sudo dhcpd ___`}
+  luecken={[
+    { loesungen: ['netmask'] },
+    { loesungen: ['range'] },
+    { loesungen: ['routers'] },
+    { loesungen: ['ethernet'] },
+    { loesungen: ['fixed-address'] },
+    { loesungen: ['-t'] },
+  ]} />
+
+<Terminal id="dhcp" titel="Terminal: DHCP auf werkstatt" welt={{ clients: { dhcp: true } }} aufgaben={[
+  { text: 'isc-dhcp-server ist installiert, läuft aber nicht. Finde heraus, warum.', befehl: '^(systemctl status|journalctl).*(isc-dhcp-server|dhcpd)', auchFehler: true, frage: 'Für welche Schnittstelle fehlt dem Server ein Netz?', antwort: ['enp0s31f6'] },
+  { text: 'Der Server soll nur auf enp0s31f6 lauschen. Trag die Schnittstelle in die Datei mit den Vorgaben des Dienstes ein.', zustand: 'datei:/etc/default/isc-dhcp-server~^INTERFACESv4="enp0s31f6"' },
+  { text: 'Ersetze die Beispielkonfiguration: Domäne lab.example.org, Nameserver 192.168.1.23 (werkstatt), Leases 3600 Sekunden, höchstens 7200. Im Netz 192.168.1.0/24 sollen 192.168.1.100 bis 192.168.1.149 frei vergeben werden, Gateway ist 192.168.1.1.', zustand: 'dhcpd:konf-ok && dhcpd:laeuft && dhcpopt:max-pc~ip=192\\.168\\.1\\.1[0-4]\\d lease=3600 && dhcpopt:max-pc~routers=192\\.168\\.1\\.1( |$) && dhcpopt:max-pc~domain-name-servers=192\\.168\\.1\\.23 && dhcpopt:max-pc~domain-name="lab\\.example\\.org"' },
+  { text: 'Der Laserdrucker (MAC 52:54:00:1a:2b:40) soll immer 192.168.1.40 bekommen.', zustand: 'dhcplease:laser=192.168.1.40 && dhcpd:laeuft' },
+  { text: 'Schau dir die frei vergebenen Adressen in der Leases-Datei an.', befehl: '(cat|less|grep|tail|head|more).*dhcpd\\.leases|^dhcp-lease-list', frage: 'Welcher Rechner hat die MAC-Adresse 52:54:00:1a:2b:50?', antwort: ['drucker2'] },
+  { text: 'Im Journal steht eine Anfrage aus einem anderen Netz, die der Server nicht beantwortet. Finde sie.', befehl: '^(journalctl|grep).*(isc-dhcp-server|dhcpd|syslog)', frage: 'Über welchen Relay-Agenten kam die Anfrage?', antwort: ['192.168.20.1'] },
+]} />
+
+<Labor id="labor" titel="Labor: dhcpd in einer VM"
+  aufgabe="Installiere isc-dhcp-server in einer Debian-VM mit einem internen Netz, schreib eine minimale dhcpd.conf und prüfe sie. Füge die Ausgabe ein."
+  befehl={"sudo apt install -y isc-dhcp-server\nprintf 'subnet 10.99.0.0 netmask 255.255.255.0 {\\n  range 10.99.0.100 10.99.0.150;\\n}\\n' | sudo tee /etc/dhcp/dhcpd.conf\nsudo dhcpd -t\nsudo sed -i 's/150;/150/' /etc/dhcp/dhcpd.conf\nsudo dhcpd -t"}
+  muster={["Config file: /etc/dhcp/dhcpd.conf", "semicolon expected"]}
+  erfolg="Die erste Prüfung meldet die Konfigurationsdatei, die zweite das fehlende Semikolon." />
+
+<Hinweis titel="Prüfungstipp">
+210.1 nennt dhcpd.conf, dhcpd.leases, die DHCP-Meldungen in syslog oder im Journal, arp, dhcpd sowie radvd und radvd.conf, dazu BOOTP, DHCPv6 und Relay. Merk dir den Aufbau von subnet, range, host und fixed-address und dass host-Blöcke global gelten. In den Lernzielen 5.0 (Entwurf) fällt arp weg.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welche Adresse steht für einen Rechner mit fixed-address in dhcpd.leases?', richtig: 'Keine, feste Adressen aus host-Blöcken trägt dhcpd dort nicht ein', falsch: ['Die feste Adresse mit dem Vermerk binding state fixed', 'Die nächste freie Adresse aus der range als Ersatz'], erklaerung: 'dhcpd.leases protokolliert nur die freie Vergabe.' },
+  { frage: 'Ein host-Block steht innerhalb eines subnet. Was gilt?', richtig: 'host-Deklarationen gelten trotzdem global, dhcpd warnt beim Prüfen', falsch: ['Der Host bekommt seine Adresse nur in diesem Netz und sonst gar keine', 'dhcpd bricht mit einem Syntaxfehler ab'], erklaerung: 'Die Warnung lautet „Host declarations are global. They are not limited to the scope you declared them in.“' },
+  { frage: 'In welcher Einheit stehen default-lease-time und max-lease-time?', richtig: 'Sekunden', falsch: ['Minuten', 'Stunden'], erklaerung: '3600 ist eine Stunde.' },
+]} />

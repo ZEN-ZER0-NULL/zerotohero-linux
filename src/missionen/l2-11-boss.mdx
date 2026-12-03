@@ -1,0 +1,31 @@
+---
+id: l2-11-boss
+checks:
+  - id: montag
+spick:
+  - t: "DHCP"
+    v: "dhcpd -t · journalctl -u isc-dhcp-server · subnet je Netz hinter dem Relay · fixed-address außerhalb der range · /var/lib/dhcp/dhcpd.leases"
+  - t: "slapd"
+    v: "journalctl -u slapd · Permission denied (13) → chown -R openldap:openldap /var/lib/ldap · slapcat · ldapsearch -x -H ldap://localhost"
+  - t: "PAM"
+    v: "/etc/pam.d/su · pam_wheel.so group=… · getent group · pamtester su BENUTZER authenticate"
+  - t: "SSSD"
+    v: "sssd libnss-sss libpam-sss · /etc/sssd/sssd.conf 0600 · ldap_uri, ldap_search_base, ldap_id_use_start_tls, ldap_tls_cacert"
+---
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+
+Montag, 7:30 Uhr. Am Freitag hat Max „nur kurz“ ein paar Dinge auf werkstatt umgestellt: kürzere Leases, ein zurückgespieltes Verzeichnis nach einem Test, und su sollte nur noch für die Wartung gehen. Jetzt hat kein Rechner im Labor eine Adresse, der Laserdrucker hängt auf einer falschen IP, der Scanner in Halle 2 ist tot, slapd läuft nicht, und Lena kommt nicht mehr mit su an Annas Konto. Tom aus dem Lager soll sich heute zum ersten Mal an werkstatt anmelden. **Dein Bosskampf: Bring DHCP, LDAP und die Anmeldung vor Schichtbeginn wieder in Ordnung.** Alles aus Topic 210.
+
+<Hinweis titel="Vorgehen">
+Die Aufgaben nennen nur das Ziel. Max hat dhcpd.conf, die Datenbank von slapd und /etc/pam.d/su angefasst. Netze: Labor 192.168.1.0/24 (Gateway 192.168.1.1, frei 192.168.1.100 bis 149), Halle 2 192.168.20.0/24 über den Relay 192.168.20.1 (frei 192.168.20.100 bis 149). Passwörter: anna Buero2026, lena geheim, Tom im LDAP auf srv1 Lager2026. Die CA für TLS liegt in /etc/ssl/certs/werkstatt-ca.pem.
+</Hinweis>
+
+<Terminal id="montag" titel="Bosskampf: Montag im Labor" welt={{ clients: { boss: true } }} aufgaben={[
+  { text: 'Finde heraus, warum der DHCP-Server nicht startet.', befehl: '^(dhcpd -t|systemctl (start|status|restart) isc-dhcp-server|journalctl .*(isc-dhcp-server|dhcpd))', auchFehler: true, frage: 'In welcher Zeile fehlt das Semikolon wirklich?', antwort: ['4', 'Zeile 4', 'default-lease-time'] },
+  { text: 'Der DHCP-Server soll laufen, max-pc eine Adresse aus dem Labornetz bekommen und der Laserdrucker wieder fest 192.168.1.40, ohne Konflikt mit der freien Vergabe.', zustand: 'dhcpd:laeuft && dhcplease:laser=192.168.1.40 && dhcpopt:max-pc~ip=192\\.168\\.1\\.1[0-4]\\d && dhcpopt:max-pc~routers=192\\.168\\.1\\.1( |$)' },
+  { text: 'Auch der Scanner in Halle 2 braucht wieder eine Adresse.', zustand: 'dhcpd:laeuft && dhcpopt:scanner-h2~ip=192\\.168\\.20\\.1[0-4]\\d && dhcpopt:scanner-h2~routers=192\\.168\\.20\\.1( |$) && dhcplease:laser=192.168.1.40' },
+  { text: 'slapd auf werkstatt soll wieder laufen, mit den zurückgespielten Daten.', zustand: 'slapd:laeuft && ldap:werkstatt:uid=tom,ou=people,dc=lab,dc=example,dc=org && besitzer:/var/lib/ldap/data.mdb=openldap' },
+  { text: 'su soll weiterhin nur für Mitglieder der Gruppe wartung funktionieren. Lena ist Mitglied, anna nicht.', zustand: 'pam(u=anna/Buero2026,wer=lena):su=ok && pam(u=lena/geheim,wer=anna):su=nein && datei:/etc/pam.d/su~^auth\\s+required\\s+pam_wheel\\.so' },
+  { text: 'Tom (LDAP auf srv1) soll sich an werkstatt anmelden können. Die Verbindung zum Verzeichnis muss verschlüsselt sein.', zustand: 'sssd:laeuft && sssd:tls && pam(u=tom/Lager2026):login=ok && pam(u=anna/Buero2026):login=ok' },
+]} />

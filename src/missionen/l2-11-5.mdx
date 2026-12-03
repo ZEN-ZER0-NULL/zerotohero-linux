@@ -1,0 +1,203 @@
+---
+id: l2-11-5
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: client
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Suchen"
+    v: "ldapsearch -x -H ldap://srv1 -b dc=lab,dc=example,dc=org -LLL '(uid=tom)' cn mail · -s base|one|sub · -ZZ StartTLS · ldaps:// Port 636 · attr:: ist base64"
+  - t: "Ändern"
+    v: "ldapadd -x -D cn=admin,dc=lab,dc=example,dc=org -W -f neu.ldif · ldapmodify mit changetype: modify, add:/replace:/delete:, Trennzeile - · ldapdelete DN · ldappasswd -s NEU DN"
+  - t: "Filter"
+    v: "(uid=tom) · (cn=T*) · (&(objectClass=posixAccount)(gidNumber=5000)) · (|(uid=tom)(uid=sabine)) · (!(loginShell=/bin/bash)) · (mail=*)"
+  - t: "Fehler"
+    v: "32 No such object · 49 Invalid credentials · 50 Insufficient access · 65 Object class violation · 68 Already exists · 8 Strong(er) authentication required"
+karten:
+  - f: "Welche Option von ldapsearch meldet einfach mit Passwort statt per SASL an?"
+    a: ["-x"]
+  - f: "Wie heißt die Option für den Distinguished Name, mit dem du dich anmeldest?"
+    a: ["-D"]
+  - f: "Welche Option fragt das Bind-Passwort ab, statt es in die Befehlszeile zu schreiben?"
+    a: ["-W"]
+  - f: "Wie schreibst du einen Filter für alle posixAccounts mit gidNumber 5000?"
+    a: ["(&(objectClass=posixAccount)(gidNumber=5000))"]
+  - f: "Welcher Befehl setzt das Passwort eines LDAP-Eintrags?"
+    a: ["ldappasswd"]
+  - f: "Was bedeuten zwei Doppelpunkte nach einem Attributnamen in LDIF?"
+    a: ["base64", "der Wert ist base64-kodiert"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Im Lager fängt am Montag Mia Roth an, Jonas hat seine Ausbildung beendet und geht. Bisher hat Lena das Verzeichnis auf srv1 mit einer grafischen Oberfläche gepflegt, die beim letzten Update kaputtgegangen ist. **Deine Mission: Pflege das Verzeichnis auf srv1 mit den Kommandozeilenwerkzeugen: suchen, Mia anlegen und in die Gruppe lager aufnehmen, ihr Startpasswort setzen und Jonas austragen.** Lernziel 210.3.
+
+## Das Verzeichnis als Baum
+
+<Karte nr={1} titel="DN, Attribute, LDIF">
+Ein LDAP-Verzeichnis ist ein Baum aus Einträgen. Jeder Eintrag hat einen eindeutigen Namen, den **Distinguished Name** (DN), gelesen vom Blatt zur Wurzel:
+
+```
+uid=tom,ou=people,dc=lab,dc=example,dc=org
+```
+
+Der linke Teil (`uid=tom`) heißt **RDN** (Relative DN), der Rest ist der DN des Elterneintrags. Ganz oben steht die **Basis** oder das Suffix, hier dc=lab,dc=example,dc=org. Jeder Eintrag hat Attribute. Welche erlaubt und welche Pflicht sind, bestimmen seine **objectClass**-Werte: inetOrgPerson verlangt cn und sn, posixAccount uid, uidNumber, gidNumber und homeDirectory.
+
+Text-Austauschformat ist **LDIF** (LDAP Data Interchange Format):
+
+```
+dn: uid=sabine,ou=people,dc=lab,dc=example,dc=org
+objectClass: inetOrgPerson
+objectClass: posixAccount
+uid: sabine
+cn:: U2FiaW5lIMOWenTDvHJr
+mail: sabine@lab.example.org
+```
+
+Einträge sind durch Leerzeilen getrennt. **Zwei Doppelpunkte** heißen: Der Wert ist base64-kodiert, weil er Umlaute, Steuerzeichen oder führende Leerzeichen enthält. `echo U2FiaW5lIMOWenTDvHJr | base64 -d` zeigt ihn. Lange Zeilen werden umbrochen, die Fortsetzung beginnt mit einem Leerzeichen.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Namen" fragen={[
+  { frage: 'Was ist der RDN von uid=tom,ou=people,dc=lab,dc=example,dc=org?', richtig: 'uid=tom', falsch: ['dc=lab,dc=example,dc=org', 'ou=people'], erklaerung: 'Der RDN ist der linke Teil, der den Eintrag unter seinem Elterneintrag eindeutig macht.' },
+  { frage: 'In einer LDIF-Ausgabe steht „sn:: w5Z6dMO8cms=“. Was bedeutet das?', richtig: 'Der Wert ist base64-kodiert, meist wegen Umlauten', falsch: ['Das Attribut ist verschlüsselt und nur für den Administrator lesbar', 'Der Wert ist ein Hash wie bei userPassword'], erklaerung: 'base64 ist nur eine Kodierung, keine Verschlüsselung.' },
+]} />
+
+## Suchen mit ldapsearch
+
+<Karte nr={2} titel="Wo, wie tief, was, welche Attribute">
+```
+ldapsearch -x -H ldap://srv1.lab.example.org -b dc=lab,dc=example,dc=org -s sub -LLL '(uid=tom)' cn mail
+```
+
+| Option | Bedeutung |
+|---|---|
+| `-x` | einfache Anmeldung (simple bind) statt SASL |
+| `-H URI` | Server: ldap:// (389), ldaps:// (636, TLS von Anfang an), ldapi:/// (lokaler Socket) |
+| `-b BASIS` | wo die Suche beginnt |
+| `-s base\|one\|sub` | nur die Basis, eine Ebene darunter, oder der ganze Teilbaum (Standard) |
+| `-D DN -w PW` / `-W` | als dieser Eintrag anmelden, -W fragt das Passwort ab |
+| `-ZZ` | StartTLS verlangen, abbrechen, wenn es scheitert |
+| `-LLL` | nur LDIF, ohne Kommentare und Version |
+
+Danach folgen der **Filter** und die gewünschten Attribute. Filter stehen in Klammern, in Präfixschreibweise verknüpft:
+
+| Filter | Trifft |
+|---|---|
+| `(uid=tom)` | Gleichheit |
+| `(cn=T*)` | Teilstring |
+| `(mail=*)` | Attribut vorhanden |
+| `(uidNumber>=5002)` | Vergleich |
+| `(&(objectClass=posixAccount)(gidNumber=5000))` | beides |
+| `(\|(uid=tom)(uid=sabine))` | eins von beiden |
+| `(!(loginShell=/bin/bash))` | nicht |
+
+Ohne -b und -H nimmt ldapsearch BASE und URI aus **/etc/ldap/ldap.conf** (Red Hat: /etc/openldap/ldap.conf, je Benutzer ~/.ldaprc). Dort steht auch **TLS_CACERT** für ldaps und -ZZ. Der Rückgabecode ist der LDAP-Ergebniscode: 0 Erfolg, 32 No such object, 49 Invalid credentials.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: ldapsearch" aufgabe="Ordne jeder Option ihre Bedeutung zu." paare={[
+  { links: '-x', rechts: 'einfache Anmeldung statt SASL' },
+  { links: '-b', rechts: 'Basis der Suche' },
+  { links: '-s one', rechts: 'nur die Ebene direkt unter der Basis' },
+  { links: '-D', rechts: 'DN für die Anmeldung' },
+  { links: '-W', rechts: 'Passwort interaktiv abfragen' },
+  { links: '-ZZ', rechts: 'StartTLS erzwingen' },
+]} extra={['Ergebnis als CSV ausgeben']} />
+
+## Ändern: ldapadd, ldapmodify, ldapdelete, ldappasswd
+
+<Karte nr={3} titel="Schreiben braucht eine Anmeldung">
+Ohne Anmeldung darf man meist nur lesen. Wer schreibt, meldet sich mit -D als berechtigter Eintrag an, oft als Administrator (rootdn).
+
+**ldapadd** legt Einträge aus LDIF an (es ist ldapmodify -a):
+
+```
+ldapadd -x -H ldap://srv1 -D cn=admin,dc=lab,dc=example,dc=org -W -f mia.ldif
+```
+
+**ldapmodify** ändert mit `changetype`:
+
+```
+dn: cn=lager,ou=groups,dc=lab,dc=example,dc=org
+changetype: modify
+add: memberUid
+memberUid: mia
+-
+replace: description
+description: Lager und Versand
+```
+
+`add:` fügt Werte hinzu, `replace:` ersetzt alle Werte des Attributs, `delete:` entfernt das Attribut (oder nur den genannten Wert). Mehrere Änderungen an einem Eintrag trennt eine Zeile mit `-`. Weitere changetypes sind add, delete und modrdn (umbenennen).
+
+**ldapdelete** löscht Einträge nach DN, `-r` mit allen Untereinträgen. Einträge mit Kindern lassen sich sonst nicht löschen.
+
+**ldappasswd** setzt das Passwort über die Password-Modify-Erweiterung, der Server speichert es gehasht:
+
+```
+ldappasswd -x -H ldap://srv1 -D cn=admin,dc=lab,dc=example,dc=org -W -s Start2026 uid=mia,ou=people,dc=lab,dc=example,dc=org
+```
+
+Ohne `-s` erzeugt der Server ein Passwort und gibt es aus (`New password: …`). Ohne DN ändert jeder angemeldete Benutzer sein eigenes.
+
+Typische Fehler: **Object class violation (65)** (Pflichtattribut fehlt, etwa sn), **Already exists (68)**, **No such object (32)** (Elterneintrag oder Eintrag fehlt), **Strong(er) authentication required (8)** (anonym geschrieben), **Insufficient access (50)** (angemeldet, aber ohne Recht).
+</Karte>
+
+<Merke>DN = RDN plus Elterneintrag. ldapsearch -x -H -b -s -LLL FILTER ATTRIBUTE, Filter in Präfixschreibweise mit &, |, !. Schreiben mit -D und -W. ldapmodify mit changetype und add/replace/delete, Trennzeile -. ldappasswd -s setzt Passwörter. Der Rückgabecode ist der LDAP-Ergebniscode.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Ändern" fragen={[
+  { frage: 'ldapadd meldet „Object class violation (65)“ mit „requires attribute sn“. Was tust du?', richtig: 'sn in die LDIF-Datei aufnehmen und erneut ldapadd aufrufen', falsch: ['Den Eintrag mit -c erzwingen, sn wird automatisch gefüllt', 'objectClass: top ergänzen, dann ist sn optional'], erklaerung: 'inetOrgPerson erbt von person, und person verlangt cn und sn.' },
+  { frage: 'Welche Zeile trennt in einer LDIF-Änderung zwei Operationen am selben Eintrag?', richtig: 'Eine Zeile mit nur einem Minuszeichen', falsch: ['Eine Leerzeile', 'Eine Zeile mit changetype: next'], erklaerung: 'Eine Leerzeile beendet den ganzen Eintrag.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Mia kommt" aufgabe="Ergänze die Befehle und das LDIF."
+  code={`$ ___ -x -H ldap://srv1 -D cn=admin,dc=lab,dc=example,dc=org -W -f mia.ldif
+
+dn: cn=lager,ou=groups,dc=lab,dc=example,dc=org
+changetype: ___
+add: memberUid
+memberUid: mia
+
+$ ldappasswd -x -H ldap://srv1 -D cn=admin,dc=lab,dc=example,dc=org -W ___ Start2026 uid=mia,ou=people,dc=lab,dc=example,dc=org
+$ ldapsearch -x -LLL '(___(objectClass=posixAccount)(gidNumber=5000))' uid`}
+  luecken={[
+    { loesungen: ['ldapadd', 'ldapmodify -a'] },
+    { loesungen: ['modify'] },
+    { loesungen: ['-s'] },
+    { loesungen: ['&'] },
+  ]} />
+
+<Terminal id="client" titel="Terminal: Das Verzeichnis auf srv1" welt={{ clients: { ldap: true } }} aufgaben={[
+  { text: 'Such auf ldap://srv1.lab.example.org unter dc=lab,dc=example,dc=org nach dem Eintrag von sabine.', befehl: '^ldapsearch .*-x.*uid=sabine', frage: 'Wie heißt Sabine mit Nachnamen?', antwort: ['Öztürk', 'Oeztuerk', 'Ozturk'] },
+  { text: 'Trag Basis und Server in die Client-Konfiguration ein, damit ldapsearch ohne -b und -H auskommt, und gib die CA /etc/ssl/certs/werkstatt-ca.pem für TLS an.', zustand: 'datei:/etc/ldap/ldap.conf~^BASE\\s+dc=lab,dc=example,dc=org && datei:/etc/ldap/ldap.conf~^URI\\s+ldaps?://srv1 && datei:/etc/ldap/ldap.conf~^TLS_CACERT\\s+/etc/ssl/certs/werkstatt-ca\\.pem' },
+  { text: 'Such mit StartTLS alle Konten der Gruppe mit gidNumber 5000.', befehl: '^ldapsearch .*-ZZ.*gidNumber=5000', frage: 'Wie viele Einträge findest du?', antwort: ['2', 'zwei'] },
+  { text: 'Leg Mia an (Administrator cn=admin,dc=lab,dc=example,dc=org, Passwort Verzeichnis2026): uid mia, Mia Roth, mail mia@lab.example.org, uidNumber 5004, gidNumber 5000, Heimat /home/mia, Shell /bin/bash, unter ou=people.', zustand: 'ldap:srv1:uid=mia,ou=people,dc=lab,dc=example,dc=org~^objectClass: posixAccount && ldap:srv1:uid=mia,ou=people,dc=lab,dc=example,dc=org~^uidNumber: 5004 && ldap:srv1:uid=mia,ou=people,dc=lab,dc=example,dc=org~^gidNumber: 5000 && ldap:srv1:uid=mia,ou=people,dc=lab,dc=example,dc=org~^sn: Roth' },
+  { text: 'Nimm Mia in die Gruppe lager auf, ohne die bisherigen Mitglieder zu verlieren.', zustand: 'ldap:srv1:cn=lager,ou=groups,dc=lab,dc=example,dc=org~^memberUid: mia && ldap:srv1:cn=lager,ou=groups,dc=lab,dc=example,dc=org~^memberUid: tom && ldap:srv1:cn=lager,ou=groups,dc=lab,dc=example,dc=org~^memberUid: sabine' },
+  { text: 'Setz Mias Startpasswort auf Start2026.', zustand: 'ldapbind:srv1:uid=mia,ou=people,dc=lab,dc=example,dc=org/Start2026' },
+  { text: 'Trag Jonas aus: sein Konto und seine Mitgliedschaft in azubis sollen weg.', zustand: 'nicht:ldap:srv1:uid=jonas,ou=people,dc=lab,dc=example,dc=org && ldap:srv1:cn=azubis,ou=groups,dc=lab,dc=example,dc=org && nicht:ldap:srv1:cn=azubis,ou=groups,dc=lab,dc=example,dc=org~^memberUid: jonas' },
+]} />
+
+<Labor id="labor" titel="Labor: ldapsearch gegen einen öffentlichen Testserver"
+  aufgabe="Installiere ldap-utils und frag einen öffentlichen Test-LDAP-Server (etwa ldap.forumsys.com, Basis dc=example,dc=com) anonym ab. Füge die Ausgabe ein."
+  befehl={"sudo apt install -y ldap-utils\nldapsearch -x -H ldap://ldap.forumsys.com -b dc=example,dc=com -LLL '(uid=einstein)' cn mail"}
+  muster={["dn: uid=einstein", "mail:"]}
+  erfolg="ldapsearch liefert den Eintrag als LDIF." />
+
+<Hinweis titel="Prüfungstipp">
+210.3 nennt ldapsearch, ldappasswd, ldapadd und ldapdelete. Übe Filter mit &, | und ! und die Optionen -x, -H, -b, -D, -W, -s und -LLL. ldapmodify gehört in den Lernzielen zu 210.4, kommt aber genauso dran.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welcher Filter findet alle Einträge, deren loginShell nicht /bin/bash ist?', richtig: '(!(loginShell=/bin/bash))', falsch: ['(loginShell!=/bin/bash)', '(not loginShell=/bin/bash)'], erklaerung: 'LDAP-Filter kennen kein !=, die Verneinung steht vorn.' },
+  { frage: 'ldapdelete meldet für ou=alt,dc=lab,dc=example,dc=org „Operation not allowed on non-leaf“. Was hilft?', richtig: 'ldapdelete -r, das die Untereinträge mit löscht', falsch: ['ldapdelete -f, das den Eintrag erzwingt', 'ldapmodify mit changetype: delete für das Attribut ou'], erklaerung: 'Einträge mit Kindern lassen sich nur rekursiv löschen.' },
+  { frage: 'Was tut ldappasswd ohne die Option -s?', richtig: 'Der Server erzeugt ein neues Passwort und ldappasswd gibt es aus', falsch: ['Es löscht das Passwort des Eintrags', 'Es zeigt das aktuelle Passwort im Klartext'], erklaerung: 'Ausgabe: New password: …' },
+]} />

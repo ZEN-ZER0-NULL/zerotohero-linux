@@ -1,0 +1,172 @@
+---
+id: l2-11-2
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: netze
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Relay"
+    v: "dhcrelay -i SCHNITTSTELLE SERVER · Debian: isc-dhcp-relay, /etc/default/isc-dhcp-relay · Red Hat: dhcp-relay · Server wählt das subnet nach giaddr (Adresse des Relays)"
+  - t: "radvd"
+    v: "Paket radvd · /etc/radvd.conf · radvd --configtest · net.ipv6.conf.all.forwarding=1 · radvdump · journalctl -u radvd"
+  - t: "radvd.conf"
+    v: "interface enp0s31f6 { AdvSendAdvert on; prefix 2001:db8:1::/64 { AdvOnLink on; AdvAutonomous on; }; RDNSS 2001:db8:1::23 { }; }; · jedes Element endet mit ;"
+  - t: "DHCPv6"
+    v: "dhcpd -6 · /etc/dhcp/dhcpd6.conf · subnet6 2001:db8:1::/64 { range6 …; } · UDP 546 (Client) und 547 (Server) · AdvManagedFlag on / AdvOtherConfigFlag on"
+karten:
+  - f: "Wie heißt das Programm, das DHCP-Anfragen aus einem anderen Netz an den Server weiterleitet?"
+    a: ["dhcrelay"]
+  - f: "Woran erkennt dhcpd, aus welchem Netz eine weitergeleitete Anfrage kommt?"
+    a: ["giaddr", "an der Adresse des Relay-Agenten", "an giaddr"]
+  - f: "Wie heißt die Konfigurationsdatei von radvd?"
+    a: ["/etc/radvd.conf", "radvd.conf"]
+  - f: "Welche radvd-Option schickt Clients für ihre Adresse zu einem DHCPv6-Server?"
+    a: ["AdvManagedFlag on", "AdvManagedFlag"]
+  - f: "Welche Option prüft die radvd-Konfiguration?"
+    a: ["--configtest", "-c", "radvd --configtest"]
+  - f: "Mit welcher Methode bilden Clients ohne DHCPv6 ihre Adresse aus Präfix und MAC?"
+    a: ["SLAAC", "EUI-64"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Der DHCP-Server auf werkstatt läuft. Jetzt meldet sich Halle 2: Der neue Scanner bekommt keine Adresse. Halle 2 hat ein eigenes Netz 192.168.20.0/24, der Router dort leitet DHCP-Anfragen schon an werkstatt weiter. Außerdem soll das Labor IPv6 bekommen, mit Adressen aus 2001:db8:1::/64 und werkstatt als Nameserver. **Deine Mission: Versorg das zweite Netz über den Relay-Agenten und lass radvd die IPv6-Präfixe ankündigen.** Lernziel 210.1.
+
+## Ein DHCP-Server für mehrere Netze
+
+<Karte nr={1} titel="Relay-Agenten und giaddr">
+DHCPDISCOVER ist ein Broadcast, und Router leiten Broadcasts nicht weiter. Für jedes Netz einen eigenen DHCP-Server aufzustellen, wäre mühsam. Stattdessen läuft im fremden Netz ein **Relay-Agent**, meist auf dem Router. Er nimmt die Broadcasts an, trägt seine eigene Adresse in das Feld **giaddr** (gateway IP address) ein und schickt die Anfrage als Unicast an den Server.
+
+dhcpd sucht das subnet, in dem giaddr liegt, und vergibt daraus. Kennt er das Netz nicht, steht im Journal:
+
+```
+DHCPDISCOVER from 52:54:00:20:00:07 via 192.168.20.1: unknown network segment
+```
+
+Der Server braucht also für jedes Netz hinter einem Relay einen eigenen subnet-Block, auch wenn keine seiner Schnittstellen darin liegt. Die Antwort geht an den Relay-Agenten zurück, der sie im Netz ausliefert.
+
+Unter Linux ist der Relay-Agent **dhcrelay** aus dem Paket isc-dhcp-relay (Red Hat: dhcp-relay):
+
+```
+sudo dhcrelay -i enp2s0 -i enp3s0 192.168.1.23
+```
+
+`-i` nennt die Schnittstellen, auf denen er lauscht, dahinter stehen die Server. Auf Debian stehen Server und Schnittstellen dauerhaft in /etc/default/isc-dhcp-relay (`SERVERS`, `INTERFACES`). Wichtig für die Firewall: DHCP braucht UDP 67 auf dem Server und auf dem Relay.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Relay" fragen={[
+  { frage: 'Der Relay-Agent in Halle 2 leitet Anfragen an werkstatt weiter. Was muss in dhcpd.conf auf werkstatt stehen?', richtig: 'Ein subnet für 192.168.20.0/24 mit range und option routers', falsch: ['Eine Zeile relay 192.168.20.1; im globalen Teil', 'Nichts, dhcpd vergibt aus dem eigenen Netz und der Router übersetzt'], erklaerung: 'dhcpd vergibt nach giaddr aus dem passenden subnet. Ohne es: unknown network segment.' },
+  { frage: 'Warum braucht ein Netz ohne eigenen DHCP-Server einen Relay-Agenten?', richtig: 'Weil Router die Broadcasts der Clients nicht in andere Netze weiterleiten', falsch: ['Weil DHCP nur innerhalb eines VLANs verschlüsselt werden darf', 'Weil Clients die Adresse des Servers erst per DNS auflösen müssen'], erklaerung: 'Der Client hat noch keine Adresse und ruft per Broadcast.' },
+]} />
+
+## IPv6: Router Advertisements und DHCPv6
+
+<Karte nr={2} titel="SLAAC, radvd und DHCPv6">
+IPv6-Clients brauchen für eine Adresse nicht zwingend einen DHCP-Server. Ein Router verschickt regelmäßig **Router Advertisements** (ICMPv6 Typ 134) mit den Präfixen des Netzes. Steht das Flag Autonomous, bildet jeder Client selbst eine Adresse: Präfix plus Schnittstellenkennung, klassisch nach **EUI-64** aus der MAC (52:54:00:1a:2b:41 wird zu 5054:ff:fe1a:2b41, das siebte Bit des ersten Bytes kippt). Das heißt **SLAAC** (Stateless Address Autoconfiguration). Viele Systeme nehmen inzwischen zufällige oder stabile private Kennungen statt EUI-64.
+
+Unter Linux verschickt **radvd** die Advertisements nach **/etc/radvd.conf**:
+
+```
+interface enp0s31f6 {
+    AdvSendAdvert on;
+    prefix 2001:db8:1::/64 {
+        AdvOnLink on;
+        AdvAutonomous on;
+    };
+    RDNSS 2001:db8:1::23 { };
+};
+```
+
+Jede Anweisung und jeder Block endet mit **;**, auch die schließende Klammer. **RDNSS** teilt den Nameserver mit (RFC 8106), DNSSL die Suchdomäne. `radvd --configtest` prüft die Datei, `radvdump` zeigt empfangene Advertisements. radvd erwartet, dass der Rechner routet, und warnt sonst `IPv6 forwarding seems to be disabled`. Abhilfe: `net.ipv6.conf.all.forwarding = 1` per sysctl.
+
+Zwei Flags verweisen auf **DHCPv6**:
+
+| Flag | Bedeutung |
+|---|---|
+| `AdvManagedFlag on` | Adressen vom DHCPv6-Server holen (stateful) |
+| `AdvOtherConfigFlag on` | Adresse per SLAAC, weitere Angaben wie DNS vom DHCPv6-Server (stateless) |
+
+Der ISC-Server bedient DHCPv6 mit `dhcpd -6` und eigener Datei /etc/dhcp/dhcpd6.conf mit `subnet6 2001:db8:1::/64 { range6 2001:db8:1::100 2001:db8:1::1ff; }`. DHCPv6 nutzt UDP 546 (Client) und 547 (Server) und verteilt kein Gateway, das kommt immer aus dem Router Advertisement.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: IPv6-Konfiguration" aufgabe="Ordne jedem Begriff seine Bedeutung zu." paare={[
+  { links: 'AdvSendAdvert on', rechts: 'radvd verschickt auf dieser Schnittstelle Advertisements' },
+  { links: 'AdvAutonomous on', rechts: 'Clients bilden aus dem Präfix selbst eine Adresse' },
+  { links: 'AdvManagedFlag on', rechts: 'Adressen kommen vom DHCPv6-Server' },
+  { links: 'RDNSS', rechts: 'Nameserver im Router Advertisement' },
+  { links: 'range6', rechts: 'Adressbereich in dhcpd6.conf' },
+  { links: 'giaddr', rechts: 'Adresse des Relay-Agenten in der Anfrage' },
+]} extra={['Gateway in dhcpd6.conf']} />
+
+<Karte nr={3} titel="Welcher Weg wofür">
+| Lage | Lösung |
+|---|---|
+| IPv4, ein Netz | dhcpd mit einem subnet |
+| IPv4, mehrere Netze | ein dhcpd, je Netz ein subnet, dhcrelay oder Relay-Funktion des Routers in jedem fremden Netz |
+| IPv4, alte Bootclients | dhcpd mit `allow bootp;`, `filename "pxelinux.0";` und `next-server` |
+| IPv6, einfach | radvd mit prefix und RDNSS, Clients per SLAAC |
+| IPv6, Adressen zentral verwalten | radvd mit AdvManagedFlag on und dhcpd -6 |
+
+Ein Router Advertisement braucht IPv6 in jedem Fall, auch mit DHCPv6, denn nur daraus lernen Clients ihr Gateway.
+</Karte>
+
+<Merke>Netze hinter einem Relay brauchen ein eigenes subnet, dhcpd wählt es nach giaddr. dhcrelay leitet weiter. radvd kündigt IPv6-Präfixe an, Clients bilden ihre Adresse per SLAAC. Jedes Element in radvd.conf endet mit Semikolon. AdvManagedFlag schickt Clients zu DHCPv6.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: IPv6" fragen={[
+  { frage: 'Im Netz läuft dhcpd -6, aber kein radvd. Was fehlt den Clients?', richtig: 'Das Standard-Gateway, denn DHCPv6 verteilt keine Routen', falsch: ['Nichts, DHCPv6 liefert Adresse, Gateway und DNS', 'Nur der Nameserver, weil DHCPv6 kein DNS kennt'], erklaerung: 'Das Gateway lernt ein IPv6-Client aus dem Router Advertisement.' },
+  { frage: 'Welche Adresse bildet ein Client mit der MAC 52:54:00:1a:2b:41 per EUI-64 im Präfix 2001:db8:1::/64?', richtig: '2001:db8:1:0:5054:ff:fe1a:2b41', falsch: ['2001:db8:1::5254:ff:fe1a:2b41', '2001:db8:1::5254:001a:2b41'], erklaerung: 'In die Mitte kommt ff:fe, und das siebte Bit des ersten Bytes kippt: 52 wird zu 50.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: radvd" aufgabe="Ergänze die radvd.conf und die Prüfung."
+  code={`interface enp0s31f6 {
+      ___ on;
+      prefix 2001:db8:1::/64 {
+          AdvOnLink on;
+          ___ on;
+      };
+      ___ 2001:db8:1::23 { };
+  };
+
+$ sudo radvd ___`}
+  luecken={[
+    { loesungen: ['AdvSendAdvert'] },
+    { loesungen: ['AdvAutonomous'] },
+    { loesungen: ['RDNSS'] },
+    { loesungen: ['--configtest', '-c'] },
+  ]} />
+
+<Terminal id="netze" titel="Terminal: Halle 2 und IPv6" welt={{ clients: { dhcp: 'labor' } }} aufgaben={[
+  { text: 'Der Scanner in Halle 2 bekommt keine Adresse. Such seine Anfrage im Journal des DHCP-Servers.', befehl: '^(journalctl|grep).*(isc-dhcp-server|dhcpd|syslog)', frage: 'Was antwortet dhcpd auf die Anfrage über 192.168.20.1?', antwort: ['unknown network segment', 'nichts', 'gar nicht'] },
+  { text: 'Versorg Halle 2: frei vergeben werden sollen 192.168.20.100 bis 192.168.20.149, Gateway ist 192.168.20.1. Das Labornetz soll weiter funktionieren.', zustand: 'dhcpd:laeuft && dhcplease:scanner-h2=192.168.20.100 && dhcpopt:scanner-h2~routers=192\\.168\\.20\\.1 && dhcplease:laser=192.168.1.40' },
+  { text: 'Installiere radvd.', zustand: 'paket:radvd=an' },
+  { text: 'Lass radvd auf enp0s31f6 das Präfix 2001:db8:1::/64 für SLAAC ankündigen, mit 2001:db8:1::23 als Nameserver. Prüf die Datei, bevor du den Dienst neu startest.', zustand: 'radvd:laeuft && slaac:max-pc~2001:db8:1:0:5054:ff:fe1a:2b41 && slaac:max-pc~dns=2001:db8:1::23' },
+  { text: 'Schau ins Journal von radvd.', befehl: '^(journalctl|systemctl status).*radvd', frage: 'Welche Einstellung bemängelt radvd?', antwort: ['forwarding', 'IPv6 forwarding', 'net.ipv6.conf.all.forwarding'] },
+  { text: 'Schalte das Weiterleiten von IPv6 ein, dauerhaft für den nächsten Start, und starte radvd neu.', zustand: 'datei:/etc/sysctl.*~^\\s*net\\.ipv6\\.conf\\.all\\.forwarding\\s*=\\s*1 && radvd:laeuft' },
+]} />
+
+<Labor id="labor" titel="Labor: radvd in einer VM"
+  aufgabe="Installiere radvd in einer Debian-VM, schreib eine Konfiguration für ein Testpräfix und prüfe sie. Füge die Ausgabe ein."
+  befehl={"sudo apt install -y radvd\nprintf 'interface lo {\\n  AdvSendAdvert on;\\n  prefix 2001:db8:99::/64 { };\\n};\\n' | sudo tee /etc/radvd.conf\nsudo radvd --configtest\nsudo sed -i 's/on;/on/' /etc/radvd.conf\nsudo radvd --configtest"}
+  muster={["syntax ok", "syntax error"]}
+  erfolg="Die erste Prüfung ist in Ordnung, ohne Semikolon meldet radvd einen Syntaxfehler." />
+
+<Hinweis titel="Prüfungstipp">
+Zu 210.1 gehören neben dhcpd auch radvd und radvd.conf, DHCPv6, BOOTP und Relays. Merk dir: subnet je Netz hinter dem Relay, dhcrelay, die Flags AdvManagedFlag und AdvOtherConfigFlag und dass das Gateway bei IPv6 aus dem Router Advertisement kommt.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Mit welchem Befehl leitet ein Linux-Router DHCP-Anfragen von enp3s0 an 192.168.1.23 weiter?', richtig: 'dhcrelay -i enp3s0 192.168.1.23', falsch: ['dhcpd -relay enp3s0 192.168.1.23', 'radvd -i enp3s0 --dhcp 192.168.1.23'], erklaerung: 'dhcrelay aus isc-dhcp-relay.' },
+  { frage: 'Ein Client soll seine Adresse per SLAAC bilden, den Nameserver aber vom DHCPv6-Server holen. Welches Flag setzt du in radvd.conf?', richtig: 'AdvOtherConfigFlag on', falsch: ['AdvManagedFlag on', 'AdvAutonomous off'], erklaerung: 'Managed holt auch die Adresse per DHCPv6, Other nur die übrigen Angaben.' },
+  { frage: 'Was meldet radvd beim Start, wenn net.ipv6.conf.all.forwarding 0 ist?', richtig: 'Eine Warnung, dass IPv6-Forwarding aus ist, und läuft trotzdem weiter', falsch: ['Einen Syntaxfehler in /etc/radvd.conf und bricht ab', 'Nichts, radvd schaltet Forwarding selbst ein'], erklaerung: 'IPv6 forwarding seems to be disabled, but continuing anyway.' },
+]} />

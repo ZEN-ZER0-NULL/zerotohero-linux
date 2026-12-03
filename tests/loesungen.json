@@ -4023,5 +4023,151 @@
   "antworten": [
    "vielleicht"
   ]
+ },
+ "l2-11-1/dhcp": {
+  "befehle": [
+   "systemctl status isc-dhcp-server",
+   "sudo sed -i 's/^INTERFACESv4=\"\"/INTERFACESv4=\"enp0s31f6\"/' /etc/default/isc-dhcp-server",
+   "printf 'option domain-name \"lab.example.org\";\\noption domain-name-servers 192.168.1.23;\\ndefault-lease-time 3600;\\nmax-lease-time 7200;\\nauthoritative;\\n\\nsubnet 192.168.1.0 netmask 255.255.255.0 {\\n  range 192.168.1.100 192.168.1.149;\\n  option routers 192.168.1.1;\\n}\\n' | sudo tee /etc/dhcp/dhcpd.conf",
+   "sudo systemctl restart isc-dhcp-server",
+   "printf 'host laser {\\n  hardware ethernet 52:54:00:1a:2b:40;\\n  fixed-address 192.168.1.40;\\n}\\n' | sudo tee -a /etc/dhcp/dhcpd.conf",
+   "sudo systemctl restart isc-dhcp-server",
+   "cat /var/lib/dhcp/dhcpd.leases",
+   "journalctl -u isc-dhcp-server"
+  ],
+  "antworten": [
+   "enp0s31f6",
+   "drucker2",
+   "192.168.20.1"
+  ]
+ },
+ "l2-11-2/netze": {
+  "befehle": [
+   "journalctl -u isc-dhcp-server",
+   "printf '\\nsubnet 192.168.20.0 netmask 255.255.255.0 {\\n  range 192.168.20.100 192.168.20.149;\\n  option routers 192.168.20.1;\\n}\\n' | sudo tee -a /etc/dhcp/dhcpd.conf",
+   "sudo systemctl restart isc-dhcp-server",
+   "sudo apt install -y radvd",
+   "printf 'interface enp0s31f6 {\\n  AdvSendAdvert on;\\n  prefix 2001:db8:1::/64 {\\n    AdvOnLink on;\\n    AdvAutonomous on;\\n  };\\n  RDNSS 2001:db8:1::23 { };\\n};\\n' | sudo tee /etc/radvd.conf",
+   "sudo radvd --configtest",
+   "sudo systemctl restart radvd",
+   "journalctl -u radvd",
+   "echo 'net.ipv6.conf.all.forwarding = 1' | sudo tee /etc/sysctl.d/90-ipv6.conf",
+   "sudo sysctl -p /etc/sysctl.d/90-ipv6.conf",
+   "sudo systemctl restart radvd"
+  ],
+  "antworten": [
+   "unknown network segment",
+   "forwarding"
+  ]
+ },
+ "l2-11-3/pam": {
+  "befehle": [
+   "cat /etc/pam.d/su",
+   "echo Buero2026 | pamtester sshd anna authenticate",
+   "sudo sed -i 's/^# auth       required   pam_wheel.so$/auth       required   pam_wheel.so group=wartung/' /etc/pam.d/su",
+   "echo anna | sudo tee /etc/ssh/sshd.deny",
+   "sudo sed -i '1i auth required pam_listfile.so item=user sense=deny file=/etc/ssh/sshd.deny onerr=succeed' /etc/pam.d/sshd",
+   "echo '@wartung - nproc 50' | sudo tee /etc/security/limits.d/wartung.conf",
+   "echo Buero2026 | pamtester sshd anna authenticate"
+  ],
+  "antworten": [
+   "pam_rootok",
+   "Legitimierungsfehler"
+  ]
+ },
+ "l2-11-4/sssd": {
+  "befehle": [
+   "sudo apt install -y libpam-pwquality",
+   "printf 'minlen = 10\\ndcredit = -1\\n' | sudo tee -a /etc/security/pwquality.conf",
+   "cat /etc/nsswitch.conf",
+   "sudo apt install -y sssd libnss-sss libpam-sss",
+   "printf '[sssd]\\nservices = nss, pam\\ndomains = lab\\n\\n[domain/lab]\\nid_provider = ldap\\nauth_provider = ldap\\nldap_uri = ldap://srv1.lab.example.org\\nldap_search_base = dc=lab,dc=example,dc=org\\nldap_id_use_start_tls = true\\nldap_tls_cacert = /etc/ssl/certs/werkstatt-ca.pem\\n' | sudo tee /etc/sssd/sssd.conf",
+   "sudo chmod 600 /etc/sssd/sssd.conf",
+   "sudo systemctl restart sssd",
+   "echo Lager2026 | pamtester login tom authenticate",
+   "getent passwd tom"
+  ],
+  "antworten": [
+   "files",
+   "5001"
+  ]
+ },
+ "l2-11-5/client": {
+  "befehle": [
+   "ldapsearch -x -H ldap://srv1.lab.example.org -b dc=lab,dc=example,dc=org -LLL '(uid=sabine)'",
+   "echo 'w5Z6dMO8cms=' | base64 -d",
+   "printf 'BASE dc=lab,dc=example,dc=org\\nURI ldap://srv1.lab.example.org\\nTLS_CACERT /etc/ssl/certs/werkstatt-ca.pem\\n' | sudo tee -a /etc/ldap/ldap.conf",
+   "ldapsearch -x -ZZ -LLL '(gidNumber=5000)' uid",
+   "printf 'dn: uid=mia,ou=people,dc=lab,dc=example,dc=org\\nobjectClass: inetOrgPerson\\nobjectClass: posixAccount\\nuid: mia\\ncn: Mia Roth\\nsn: Roth\\nmail: mia@lab.example.org\\nuidNumber: 5004\\ngidNumber: 5000\\nhomeDirectory: /home/mia\\nloginShell: /bin/bash\\n' > mia.ldif",
+   "ldapadd -x -D cn=admin,dc=lab,dc=example,dc=org -w Verzeichnis2026 -f mia.ldif",
+   "printf 'dn: cn=lager,ou=groups,dc=lab,dc=example,dc=org\\nchangetype: modify\\nadd: memberUid\\nmemberUid: mia\\n' | ldapmodify -x -D cn=admin,dc=lab,dc=example,dc=org -w Verzeichnis2026",
+   "ldappasswd -x -D cn=admin,dc=lab,dc=example,dc=org -w Verzeichnis2026 -s Start2026 uid=mia,ou=people,dc=lab,dc=example,dc=org",
+   "ldapdelete -x -D cn=admin,dc=lab,dc=example,dc=org -w Verzeichnis2026 uid=jonas,ou=people,dc=lab,dc=example,dc=org",
+   "printf 'dn: cn=azubis,ou=groups,dc=lab,dc=example,dc=org\\nchangetype: modify\\ndelete: memberUid\\nmemberUid: jonas\\n' | ldapmodify -x -D cn=admin,dc=lab,dc=example,dc=org -w Verzeichnis2026"
+  ],
+  "antworten": [
+   "Öztürk",
+   "2"
+  ]
+ },
+ "l2-11-6/server": {
+  "befehle": [
+   "ldapsearch -x -LLL -H ldap://localhost -s base -b '' namingContexts",
+   "sudo ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b cn=config dn",
+   "sudo ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b cn=schema,cn=config olcObjectClasses",
+   "printf 'dn: ou=people,dc=lab,dc=example,dc=org\\nobjectClass: organizationalUnit\\nou: people\\n\\ndn: ou=groups,dc=lab,dc=example,dc=org\\nobjectClass: organizationalUnit\\nou: groups\\n\\ndn: cn=lager,ou=groups,dc=lab,dc=example,dc=org\\nobjectClass: posixGroup\\ncn: lager\\ngidNumber: 5000\\n\\ndn: uid=tom,ou=people,dc=lab,dc=example,dc=org\\nobjectClass: inetOrgPerson\\nobjectClass: posixAccount\\nuid: tom\\ncn: Tom Krause\\nsn: Krause\\nuidNumber: 5001\\ngidNumber: 5000\\nhomeDirectory: /home/tom\\nuserPassword: Lager2026\\n' > baum.ldif",
+   "ldapadd -x -H ldap://localhost -D cn=admin,dc=lab,dc=example,dc=org -w geheim -f baum.ldif",
+   "H=$(slappasswd -s Verzeichnis2026)",
+   "printf 'dn: olcDatabase={1}mdb,cn=config\\nchangetype: modify\\nreplace: olcRootPW\\nolcRootPW: %s\\n' \"$H\" | sudo ldapmodify -Q -Y EXTERNAL -H ldapi:///",
+   "sudo slapcat -n 0 -l /root/ldap-config.ldif",
+   "sudo slapcat -n 1 -l /root/ldap-daten.ldif"
+  ],
+  "antworten": [
+   "dc=lab,dc=example,dc=org",
+   "olcDatabase={1}mdb",
+   "1.3.6.1.1.1.2.0"
+  ]
+ },
+ "l2-11-7/acl": {
+  "befehle": [
+   "sudo ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b olcDatabase={1}mdb,cn=config olcAccess",
+   "printf 'dn: olcDatabase={1}mdb,cn=config\\nchangetype: modify\\nadd: olcAccess\\nolcAccess: {2}to attrs=telephoneNumber by self write by users read by * none\\n' | sudo ldapmodify -Q -Y EXTERNAL -H ldapi:///",
+   "ldapsearch -x -H ldap://localhost -D uid=tom,ou=people,dc=lab,dc=example,dc=org -w Lager2026 -LLL -b dc=lab,dc=example,dc=org '(uid=sabine)' telephoneNumber",
+   "printf 'dn: cn=config\\nchangetype: modify\\nreplace: olcLogLevel\\nolcLogLevel: stats\\n' | sudo ldapmodify -Q -Y EXTERNAL -H ldapi:///",
+   "ldapsearch -x -H ldap://localhost -LLL -b dc=lab,dc=example,dc=org '(uid=tom)' cn",
+   "journalctl -u slapd -n 5",
+   "printf 'dn: olcDatabase={1}mdb,cn=config\\nchangetype: modify\\nadd: olcDbIndex\\nolcDbIndex: mail eq,sub\\n' | sudo ldapmodify -Q -Y EXTERNAL -H ldapi:///",
+   "sudo systemctl stop slapd",
+   "sudo slapindex",
+   "sudo chown -R openldap:openldap /var/lib/ldap",
+   "sudo systemctl start slapd"
+  ],
+  "antworten": [
+   "auth",
+   "+49 30 1234-22",
+   "SRCH"
+  ]
+ },
+ "l2-11-boss/montag": {
+  "befehle": [
+   "sudo dhcpd -t",
+   "sudo sed -i 's/^default-lease-time 3600$/default-lease-time 3600;/; s/fixed-address 192.168.1.140;/fixed-address 192.168.1.40;/' /etc/dhcp/dhcpd.conf",
+   "printf '\\nsubnet 192.168.20.0 netmask 255.255.255.0 {\\n  range 192.168.20.100 192.168.20.149;\\n  option routers 192.168.20.1;\\n}\\n' | sudo tee -a /etc/dhcp/dhcpd.conf",
+   "sudo dhcpd -t",
+   "sudo systemctl restart isc-dhcp-server",
+   "journalctl -u slapd -n 5",
+   "sudo chown -R openldap:openldap /var/lib/ldap",
+   "sudo systemctl start slapd",
+   "getent group wartung",
+   "sudo sed -i 's/group=wartug/group=wartung/' /etc/pam.d/su",
+   "sudo apt install -y sssd libnss-sss libpam-sss",
+   "printf '[sssd]\\nservices = nss, pam\\ndomains = lab\\n\\n[domain/lab]\\nid_provider = ldap\\nauth_provider = ldap\\nldap_uri = ldap://srv1.lab.example.org\\nldap_search_base = dc=lab,dc=example,dc=org\\nldap_id_use_start_tls = true\\nldap_tls_cacert = /etc/ssl/certs/werkstatt-ca.pem\\n' | sudo tee /etc/sssd/sssd.conf",
+   "sudo chmod 600 /etc/sssd/sssd.conf",
+   "sudo systemctl restart sssd",
+   "echo Lager2026 | pamtester login tom authenticate"
+  ],
+  "antworten": [
+   "4"
+  ]
  }
 }

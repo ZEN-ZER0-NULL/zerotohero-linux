@@ -1,0 +1,199 @@
+---
+id: l2-11-3
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: reihe
+  - id: luecke
+  - id: pam
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Dateien"
+    v: "/etc/pam.d/DIENST (eine Datei je Dienst) · /etc/pam.d/other (Rückfall) · /etc/pam.conf (alt, Dienst als erste Spalte) · Debian: common-auth, common-account, common-password, common-session · Red Hat: system-auth, password-auth"
+  - t: "Zeile"
+    v: "TYP STEUERUNG MODUL [ARGUMENTE] · auth, account, password, session · required, requisite, sufficient, optional, include, substack, [success=1 default=ignore]"
+  - t: "Module"
+    v: "pam_unix (passwd/shadow) · pam_wheel group=wartung (su) · pam_listfile item=user sense=deny file=… onerr=succeed · pam_limits mit /etc/security/limits.conf · pam_nologin · pam_deny/pam_permit"
+  - t: "Testen"
+    v: "pamtester DIENST BENUTZER authenticate acct_mgmt · echo PW | pamtester … · Rückgabe 1 bei Fehler"
+karten:
+  - f: "In welchem Verzeichnis liegt je Dienst eine PAM-Konfiguration?"
+    a: ["/etc/pam.d", "/etc/pam.d/"]
+  - f: "Welche vier Typen von PAM-Zeilen gibt es?"
+    a: ["auth, account, password, session", "auth account password session"]
+  - f: "Welches Steuerflag bricht bei einem Fehler sofort ab?"
+    a: ["requisite"]
+  - f: "Welches Modul erlaubt su nur Mitgliedern einer Gruppe?"
+    a: ["pam_wheel", "pam_wheel.so"]
+  - f: "Welche Datei liest pam_limits?"
+    a: ["/etc/security/limits.conf", "limits.conf"]
+  - f: "Welche PAM-Datei gilt für einen Dienst ohne eigene Datei?"
+    a: ["/etc/pam.d/other", "other"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+import Reihenfolge from '../components/Reihenfolge.astro';
+
+Anna aus dem Büro hat jetzt ein Konto auf werkstatt, damit sie die Inventurlisten abholen kann. Lena will drei Dinge sicherstellen: Nur die Gruppe wartung darf mit su die Identität wechseln, Anna kommt nur an der Konsole hinein und nicht per SSH, und niemand aus der Wartung legt mit einer Endlosschleife den Rechner lahm. **Deine Mission: Lies die PAM-Stapel von werkstatt, prüfe sie mit pamtester und setz Lenas Regeln mit pam_wheel, pam_listfile und pam_limits um.** Lernziel 210.2.
+
+## Wie PAM entscheidet
+
+<Karte nr={1} titel="Dienste, Typen, Module">
+Programme wie login, su, sshd, sudo oder passwd prüfen Passwörter nicht selbst. Sie fragen **PAM** (Pluggable Authentication Modules), und PAM arbeitet einen Stapel aus Modulen ab, den der Administrator festlegt. Jedes Programm hat einen **Dienstnamen** und dazu eine Datei **/etc/pam.d/DIENST**. Fehlt sie, gilt **/etc/pam.d/other**. Ältere Systeme hatten stattdessen eine einzige Datei **/etc/pam.conf**, in der der Dienstname als erste Spalte vor jeder Zeile steht. Gibt es /etc/pam.d, wird pam.conf ignoriert.
+
+Jede Zeile hat vier Teile: **TYP STEUERUNG MODUL ARGUMENTE**.
+
+| Typ | Frage |
+|---|---|
+| **auth** | Ist das wirklich dieser Benutzer? (Passwort, Token, Fingerabdruck) |
+| **account** | Darf er jetzt hinein? (Konto abgelaufen, Uhrzeit, Gruppe, Liste) |
+| **password** | Darf er sein Passwort so ändern? (Qualität, Hash) |
+| **session** | Was passiert beim Anmelden und Abmelden? (Grenzen, Umgebung, Protokoll) |
+
+Debian sammelt die gemeinsamen Zeilen in **common-auth**, **common-account**, **common-password** und **common-session** und bindet sie mit `@include` ein. Diese vier baut **pam-auth-update** aus Profilen in /usr/share/pam-configs neu. Red Hat nutzt **system-auth** und **password-auth**, die **authselect** verwaltet. Die Module liegen in /lib/x86_64-linux-gnu/security bzw. /usr/lib64/security.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Typen" fragen={[
+  { frage: 'Welcher PAM-Typ prüft, ob ein Konto abgelaufen ist, nachdem das Passwort stimmte?', richtig: 'account', falsch: ['auth', 'session'], erklaerung: 'auth prüft die Identität, account die Berechtigung, session richtet die Sitzung ein.' },
+  { frage: 'Ein Programm ruft PAM mit dem Dienstnamen backupd auf, /etc/pam.d/backupd gibt es nicht. Was gilt?', richtig: '/etc/pam.d/other', falsch: ['Gar nichts, PAM lässt jeden durch', 'Die Datei /etc/pam.d/login als Vorgabe'], erklaerung: 'other ist der Rückfall. Auf manchen Systemen steht dort nur pam_deny, dann scheitert alles.' },
+]} />
+
+<Karte nr={2} titel="Steuerflags">
+Die zweite Spalte legt fest, was ein Ergebnis für den ganzen Stapel bedeutet:
+
+| Flag | Erfolg | Fehler |
+|---|---|---|
+| **required** | weiter | merken, die übrigen Module laufen trotzdem, am Ende Fehler |
+| **requisite** | weiter | sofort Fehler zurückgeben |
+| **sufficient** | sofort Erfolg, wenn vorher kein required scheiterte | ignorieren, weiter |
+| **optional** | zählt nur, wenn es das einzige Modul ist | ignorieren |
+| **include DATEI** | Zeilen dieses Typs aus DATEI einfügen | |
+| **substack DATEI** | wie include, aber done und die wirken nur im Unterstapel | |
+
+Dass required nach einem Fehler weiterläuft, ist Absicht: Ein Angreifer soll nicht an der Antwortzeit ablesen, welches Modul ihn abgelehnt hat.
+
+Die Schreibweise in eckigen Klammern legt jedes Ergebnis einzeln fest: `[success=1 default=ignore]` heißt „bei Erfolg die nächste Zeile überspringen, sonst so tun, als wäre nichts gewesen“. Aktionen sind ok, done, bad, die, ignore, reset und eine Zahl N für „N Zeilen überspringen“. So sieht Debians common-auth aus:
+
+```
+auth  [success=1 default=ignore]  pam_unix.so nullok
+auth  requisite                   pam_deny.so
+auth  required                    pam_permit.so
+```
+
+Stimmt das Passwort, springt PAM über pam_deny zu pam_permit. Stimmt es nicht, landet es bei pam_deny und scheitert. Wer eine Zeile davor einfügt, muss die Sprungweiten anpassen.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Steuerflags" aufgabe="Ordne jedem Flag sein Verhalten zu." paare={[
+  { links: 'required', rechts: 'Fehler wird gemerkt, die übrigen Module laufen weiter' },
+  { links: 'requisite', rechts: 'Fehler beendet den Stapel sofort' },
+  { links: 'sufficient', rechts: 'Erfolg beendet den Stapel, wenn vorher nichts scheiterte' },
+  { links: 'optional', rechts: 'Ergebnis zählt meist nicht' },
+  { links: '[success=2 default=ignore]', rechts: 'bei Erfolg zwei Zeilen überspringen' },
+  { links: 'include', rechts: 'Zeilen aus einer anderen Datei einfügen' },
+]} extra={['Modul wird nur für root ausgeführt']} />
+
+## Werkzeuge für Lenas Regeln
+
+<Karte nr={3} titel="pam_wheel, pam_listfile, pam_limits, pamtester">
+**pam_wheel** lässt in /etc/pam.d/su nur Mitglieder einer Gruppe durch. Debian liefert die Zeile auskommentiert mit:
+
+```
+auth       required   pam_wheel.so group=wartung
+```
+
+Ohne `group=` gilt die Gruppe wheel. Gibt es die genannte Gruppe nicht, scheitert jeder außer root. `deny` kehrt die Wirkung um, `trust` lässt Mitglieder ohne Passwort durch.
+
+**pam_listfile** prüft einen Wert gegen eine Datei mit einem Eintrag je Zeile:
+
+```
+auth required pam_listfile.so item=user sense=deny file=/etc/ssh/sshd.deny onerr=succeed
+```
+
+`item` kann user, group, tty, rhost, ruser oder shell sein, `sense=deny` sperrt die Einträge, `sense=allow` lässt nur sie zu. `onerr` sagt, was gilt, wenn die Datei fehlt.
+
+**pam_limits** (Typ session) setzt Grenzen aus **/etc/security/limits.conf** und **/etc/security/limits.d/*.conf**:
+
+```
+#<domain>  <type>  <item>  <value>
+@wartung   -       nproc   50
+lena       soft    nofile  4096
+*          hard    core    0
+```
+
+Domäne ist ein Benutzer, eine @gruppe oder *, Typ soft (Vorgabe, darf der Benutzer bis hard anheben), hard (Obergrenze) oder - (beides). Ein Eintrag für den Benutzer schlägt den für die Gruppe, der schlägt *. Wirksam wird das bei der nächsten Anmeldung, ulimit -a zeigt die Werte.
+
+**pamtester** spielt einen Stapel durch, ohne dass sich jemand anmeldet:
+
+```
+$ echo Buero2026 | pamtester sshd anna authenticate acct_mgmt
+Passwort: pamtester: Legitimierungsfehler
+```
+
+Mit -v nennt es jede Operation. So prüfst du jede Änderung, bevor du die offene Root-Sitzung schließt. Ein Fehler in common-auth sperrt sonst alle aus.
+</Karte>
+
+<Merke>/etc/pam.d/DIENST, Rückfall other. Zeile = Typ, Steuerung, Modul, Argumente. required merkt Fehler, requisite bricht ab, sufficient beendet bei Erfolg. pam_wheel für su, pam_listfile für Listen, pam_limits mit limits.conf. Erst mit pamtester testen, dann die Root-Sitzung schließen.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Flags" fragen={[
+  { frage: 'Stapel: auth required pam_unix.so, dann auth required pam_listfile.so … sense=deny. Anna steht in der Liste und tippt ihr richtiges Passwort. Was passiert?', richtig: 'Beide Module laufen, pam_listfile scheitert, die Anmeldung wird abgelehnt', falsch: ['pam_unix meldet Erfolg, damit ist die Anmeldung erlaubt', 'PAM bricht nach pam_unix ab, weil required bei Erfolg genügt'], erklaerung: 'required muss gelingen, alle required-Module laufen bis zum Ende.' },
+  { frage: 'Welche Zeile in /etc/security/limits.conf erlaubt der Gruppe wartung höchstens 50 Prozesse, weich und hart?', richtig: '@wartung - nproc 50', falsch: ['wartung hard maxproc 50', '%wartung both nproc 50'], erklaerung: '@ steht für eine Gruppe, - für soft und hard. Das Item heißt nproc.' },
+]} />
+
+<Reihenfolge id="reihe" titel="Reihenfolge: PAM sicher ändern" aufgabe="Bring die Schritte in eine sichere Reihenfolge." schritte={[
+  'Zweite Root-Sitzung öffnen und offen lassen',
+  'Sicherung der Datei in /etc/pam.d anlegen',
+  'Zeile einfügen oder ändern',
+  'Mit pamtester erlaubte und verbotene Fälle prüfen',
+  'Erst danach die Root-Sitzung schließen',
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Lenas Regeln" aufgabe="Ergänze die Zeilen."
+  code={`# /etc/pam.d/su
+auth   ___   pam_wheel.so group=wartung
+
+# /etc/pam.d/sshd
+auth   required   ___ item=user sense=___ file=/etc/ssh/sshd.deny onerr=succeed
+
+# /etc/security/limits.d/wartung.conf
+___wartung   -   ___   50`}
+  luecken={[
+    { loesungen: ['required', 'requisite'] },
+    { loesungen: ['pam_listfile.so', 'pam_listfile'] },
+    { loesungen: ['deny'] },
+    { loesungen: ['@'] },
+    { loesungen: ['nproc'] },
+  ]} />
+
+<Terminal id="pam" titel="Terminal: PAM auf werkstatt" welt={{ clients: { pam: true } }} aufgaben={[
+  { text: 'Lies den Stapel für su.', befehl: '^(cat|less|more|grep -v .*|vi|vim|nano) /etc/pam\\.d/su$|^grep .* /etc/pam\\.d/su$', frage: 'Welches Modul lässt root ohne Passwort durch?', antwort: ['pam_rootok', 'pam_rootok.so'] },
+  { text: 'Prüf mit pamtester, ob sich anna (Passwort Buero2026) über den Dienst sshd anmelden kann.', befehl: '^(echo \\S+ \\| )?pamtester( -v)? sshd anna authenticate', auchFehler: true },
+  { text: 'Nur Mitglieder der Gruppe wartung sollen su benutzen dürfen. Lena ist Mitglied, anna nicht.', zustand: 'pam(u=anna/Buero2026,wer=lena):su=ok && pam(u=lena/geheim,wer=anna):su=nein && pam(u=max/passwort,wer=lena):su=ok' },
+  { text: 'anna soll sich nicht per SSH anmelden können, an der Konsole (Dienst login) aber schon. Nimm pam_listfile mit einer Liste /etc/ssh/sshd.deny.', zustand: 'pam(u=anna/Buero2026):sshd=nein && pam(u=max/passwort):sshd=ok && pam(u=anna/Buero2026):login=ok && datei:/etc/pam.d/sshd~pam_listfile' },
+  { text: 'Mitglieder von wartung dürfen höchstens 50 Prozesse starten, weich und hart. Leg dafür eine eigene Datei in limits.d an.', zustand: 'pamlimit:sshd:lena:nproc=50/50 && pamlimit:sshd:max:nproc=31438/31438 && datei:/etc/security/limits.d/*~wartung' },
+  { text: 'Prüf zum Schluss noch einmal annas SSH-Anmeldung mit pamtester.', befehl: '^(echo \\S+ \\| )?pamtester( -v)? sshd anna authenticate', auchFehler: true, frage: 'Was meldet pamtester?', antwort: ['Legitimierungsfehler', 'Authentication failure'] },
+]} />
+
+<Labor id="labor" titel="Labor: pamtester in einer VM"
+  aufgabe="Installiere pamtester in einer Debian-VM und prüf dein eigenes Konto mit richtigem und falschem Passwort. Füge die Ausgabe ein."
+  befehl={"sudo apt install -y pamtester\npamtester -v login $USER authenticate\npamtester login $USER authenticate || echo Rückgabe $?"}
+  muster={["successfully authenticated", "Rückgabe 1"]}
+  erfolg="Mit dem richtigen Passwort meldet pamtester Erfolg, mit einem falschen gibt es 1 zurück." />
+
+<Hinweis titel="Prüfungstipp">
+210.2 nennt /etc/pam.d, pam.conf, nsswitch.conf und die Module pam_unix, pam_cracklib, pam_limits, pam_listfile und pam_sss sowie sssd.conf. Übe, einen Stapel Zeile für Zeile im Kopf durchzuspielen. Die Steuerflags required, requisite, sufficient und optional sind sichere Prüfungsthemen.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Wo stehen PAM-Regeln auf einem System, das /etc/pam.d nicht hat?', richtig: 'In /etc/pam.conf mit dem Dienstnamen als erster Spalte', falsch: ['In /etc/security/pam_env.conf', 'In /etc/nsswitch.conf unter der Zeile auth'], erklaerung: 'pam.conf ist die ältere Form und wird ignoriert, sobald /etc/pam.d existiert.' },
+  { frage: 'In /etc/pam.d/su steht auth required pam_wheel.so group=wartug, die Gruppe heißt aber wartung. Was passiert?', richtig: 'Niemand außer root kann su benutzen', falsch: ['Jeder kann su benutzen, weil die Gruppe fehlt', 'su fällt auf die Gruppe wheel zurück'], erklaerung: 'Die genannte Gruppe gibt es nicht, also ist niemand Mitglied.' },
+  { frage: 'Welches Modul setzt die Werte aus /etc/security/limits.conf und in welchem Typ steht es?', richtig: 'pam_limits im Typ session', falsch: ['pam_limits im Typ account', 'pam_env im Typ session'], erklaerung: 'Grenzen gehören zur Sitzung.' },
+]} />
