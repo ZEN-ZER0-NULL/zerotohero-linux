@@ -1,0 +1,145 @@
+---
+id: l2-10-6
+checks:
+  - id: k1
+  - id: reihenfolge
+  - id: k2
+  - id: luecke
+  - id: nfsclient
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Einhängen"
+    v: "Paket nfs-common (Debian) bzw. nfs-utils · mount -t nfs srv1:/export/archiv /mnt/archiv · -t nfs4 · -o vers=3|4.2,ro,soft,timeo=100,nosuid,noexec"
+  - t: "fstab"
+    v: "srv1:/export/home /mnt/home nfs defaults,_netdev 0 0 · nofail · noauto · x-systemd.automount · mount -a · mount /mnt/home"
+  - t: "Prüfen"
+    v: "showmount -e srv1 · /proc/mounts · mount -t nfs4 · nfsstat -m · nfsstat -c · rpcinfo -p srv1 · umount -l bei hängendem Server"
+  - t: "Fehler"
+    v: "access denied by server = Export passt nicht · No such file or directory = Pfad falsch · Connection refused = Server aus · Read-only file system = ro-Export"
+karten:
+  - f: "Welches Paket bringt auf Debian mount.nfs mit?"
+    a: ["nfs-common"]
+  - f: "Wie hängst du srv1:/export/archiv unter /mnt/archiv ein?"
+    a: ["mount -t nfs srv1:/export/archiv /mnt/archiv", "mount srv1:/export/archiv /mnt/archiv"]
+  - f: "Welche Datei zeigt alle eingehängten Dateisysteme mit den Optionen des Kernels?"
+    a: ["/proc/mounts"]
+  - f: "Welcher Befehl zeigt NFS-Einhängungen mit allen ausgehandelten Optionen?"
+    a: ["nfsstat -m"]
+  - f: "Was ist der Unterschied zwischen hard und soft?"
+    a: ["hard wiederholt endlos, soft gibt nach retrans Versuchen einen Fehler zurück"]
+    aufdecken: true
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Reihenfolge from '../components/Reihenfolge.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+srv1 exportiert das Archiv der Werkstatt und die Heimatverzeichnisse, die Lena früher dort hatte. Auf werkstatt sollen beide als Ordner erscheinen: das Archiv nur zum Lesen, das Heimatverzeichnis dauerhaft und so, dass ein Ausfall von srv1 nicht den ganzen Rechner blockiert. **Deine Mission: Häng die Exporte von srv1 auf werkstatt ein, trag sie in die fstab ein und prüf die Einhängungen.** Lernziel 209.2.
+
+## Einhängen
+
+<Karte nr={1} titel="mount -t nfs">
+Für den Client braucht Debian das Paket **nfs-common** (mount.nfs, showmount, rpc.statd), Red Hat **nfs-utils**.
+
+```
+showmount -e srv1                               # was exportiert srv1?
+sudo mount -t nfs srv1:/export/archiv /mnt/archiv
+sudo mount -t nfs -o vers=3 srv1:/export/archiv /mnt/archiv   # NFSv3 erzwingen
+sudo mount -t nfs4 srv1:/export/home /mnt/home
+```
+
+`-t nfs` probiert die höchste Version, die beide können, heute 4.2. In /proc/mounts steht danach `nfs4` als Typ. Wichtige Optionen:
+
+| Option | Bedeutung |
+|---|---|
+| `vers=3`, `vers=4.2` (`nfsvers=`) | Protokollversion |
+| `ro` / `rw` | nur lesen / lesen und schreiben (Client-Seite) |
+| `hard` (Standard) | bei einem toten Server endlos wiederholen, Prozesse hängen |
+| `soft` | nach `retrans` Versuchen einen Fehler (EIO) liefern |
+| `timeo=600` | Wartezeit in Zehntelsekunden bis zur Wiederholung |
+| `nosuid`, `noexec`, `nodev` | setuid-Bits, Programme bzw. Gerätedateien vom Server nicht beachten |
+| `proto=tcp` | Transport, NFSv4 nur TCP |
+
+Fehlermeldungen von mount.nfs verraten die Ursache: `access denied by server` heißt, der Export passt nicht zu diesem Client. `No such file or directory` heißt, den Pfad gibt es auf dem Server nicht. `Connection refused` heißt, dort läuft kein NFS.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Optionen" fragen={[
+  { frage: 'srv1 fällt aus. Auf werkstatt hängen alle Programme, die /mnt/home lesen, minutenlang. Welche Option ist schuld?', richtig: 'hard, der Standard: der Client wiederholt die Anfragen endlos', falsch: ['sync, weil der Client auf das Schreiben wartet', 'noac, weil der Client nichts zwischenspeichert'], erklaerung: 'Mit soft bekommen Programme nach retrans Versuchen einen Fehler. Für Daten, die geschrieben werden, ist hard aber sicherer.' },
+  { frage: 'mount.nfs meldet „access denied by server while mounting srv1:/export/home“. Was prüfst du zuerst?', richtig: 'Ob der Export auf srv1 diesen Client mit seiner Adresse erlaubt', falsch: ['Ob der Einhängepunkt auf werkstatt leer ist', 'Ob das Paket cifs-utils installiert ist'], erklaerung: 'showmount -e srv1 zeigt, an welche Clients der Export geht.' },
+]} />
+
+## Dauerhaft
+
+<Karte nr={2} titel="fstab und /proc/mounts">
+In /etc/fstab steht als Gerät `server:/pfad`, als Typ `nfs` oder `nfs4`:
+
+```
+srv1:/export/archiv  /mnt/archiv  nfs   ro,_netdev            0  0
+srv1:/export/home    /mnt/home    nfs4  rw,soft,_netdev       0  0
+```
+
+**_netdev** sorgt dafür, dass systemd erst einhängt, wenn das Netz läuft. systemd erkennt NFS am Typ meist selbst, die Option schadet aber nicht und ist in Prüfungsfragen die erwartete Antwort. **nofail** lässt den Start weiterlaufen, wenn der Server fehlt, `x-systemd.automount` hängt erst beim ersten Zugriff ein (vergleiche AutoFS in Akt 3).
+
+Ob und wie eingehängt ist, zeigt **/proc/mounts**: die Sicht des Kernels mit allen Optionen, die er tatsächlich benutzt. /etc/mtab ist heute nur ein Link darauf. `nfsstat -m` zeigt dasselbe für NFS übersichtlicher, `nfsstat -c` die Zähler des Clients.
+
+Hängt ein Server, scheitert `umount` mit `device is busy` oder hängt selbst. `umount -f` erzwingt (bei NFS), `umount -l` löst die Einhängung sofort und räumt später auf.
+</Karte>
+
+<Reihenfolge id="reihenfolge" titel="Reihenfolge: Fehler einkreisen" aufgabe="Ein Client kann einen Export nicht einhängen. Bring die Prüfungen von außen nach innen in eine sinnvolle Reihenfolge." schritte={[
+  'ping srv1 (erreichbar?)',
+  'rpcinfo -p srv1 (laufen rpcbind, mountd, nfs?)',
+  'showmount -e srv1 (wird der Pfad an mich exportiert?)',
+  'mount -t nfs srv1:/pfad /mnt/ziel (Fehlermeldung lesen)',
+  'grep nfs /proc/mounts (eingehängt und mit welchen Optionen?)',
+]} />
+
+<Merke>mount -t nfs server:/pfad ziel, Client-Paket nfs-common oder nfs-utils. In der fstab Typ nfs oder nfs4 und _netdev. /proc/mounts zeigt die echten Optionen, nfsstat -m die NFS-Einhängungen. hard wartet ewig, soft gibt auf.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: fstab" fragen={[
+  { frage: 'Welche Spalte der fstab enthält bei NFS srv1:/export/home?', richtig: 'Die erste, das Gerät', falsch: ['Die zweite, den Einhängepunkt', 'Die vierte, die Optionen'], erklaerung: 'Gerät, Einhängepunkt, Typ, Optionen, dump, pass.' },
+  { frage: 'Du hängst mit -t nfs ein. Welcher Typ steht danach in /proc/mounts?', richtig: 'nfs4, wenn Client und Server NFSv4 aushandeln', falsch: ['Immer nfs, wie auf der Befehlszeile angegeben', 'nfsd, der Name des Servers im Kernel'], erklaerung: 'Mit vers=3 stünde dort nfs.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Archiv in der fstab" aufgabe="Ergänze die Zeile für das Archiv: nur lesen, erst nach dem Netz."
+  code={`___:/export/archiv  /mnt/archiv  ___  ro,___  0  0
+
+$ sudo mount ___
+$ grep archiv ___`}
+  luecken={[
+    { loesungen: ['srv1', 'srv1.lab.example.org', '192.168.1.10'] },
+    { loesungen: ['nfs', 'nfs4'] },
+    { loesungen: ['_netdev'] },
+    { loesungen: ['-a', '/mnt/archiv'] },
+    { loesungen: ['/proc/mounts', '/etc/mtab'] },
+  ]} />
+
+<Terminal id="nfsclient" titel="Terminal: Exporte von srv1" welt={{ freigabe: { client: true } }} aufgaben={[
+  { text: 'Finde heraus, was srv1 exportiert.', befehl: '^showmount -e', frage: 'An welchen Client geht /export/home?', antwort: ['192.168.1.23', 'werkstatt'] },
+  { text: 'Häng das Archiv unter <code>/mnt/archiv</code> ein, ausdrücklich nur zum Lesen.', zustand: 'nfsmount:/mnt/archiv~^srv1:/export/archiv ro,' },
+  { text: 'Häng das Heimatverzeichnis von srv1 dauerhaft unter <code>/mnt/home</code> ein: NFSv4, soft, erst nach dem Netz.', zustand: 'netzfstab:/mnt/home && nfsmount:/mnt/home~soft' },
+  { text: 'Sieh in der Liste des Kernels nach, mit welchen Optionen das Archiv eingehängt ist.', befehl: '(cat|grep|less|tail|head).*(/proc/mounts|/etc/mtab|/proc/self/mounts)', frage: 'Welche Protokollversion (vers=) wurde ausgehandelt?', antwort: ['4.2', 'vers=4.2'] },
+  { text: 'Lege als lena in <code>/mnt/home/lena</code> die Datei <code>werkstatt.txt</code> an und häng /mnt/home danach wieder aus. Die Datei soll auf srv1 liegen.', zustand: 'srv1datei:/export/home/lena/werkstatt.txt && nicht:nfsmount:/mnt/home' },
+  { text: 'Lass dir die Zähler des NFS-Clients anzeigen.', befehl: '^nfsstat( -c)?$', frage: 'Mit welcher Option zeigt nfsstat stattdessen die eingehängten Dateisysteme?', antwort: ['-m'] },
+]} />
+
+<Labor id="labor" titel="Labor: NFS-Client"
+  aufgabe="Häng den Export aus Mission 10.5 über die fstab ein. Füge die Ausgabe ein."
+  befehl={"sudo apt install -y nfs-common\nsudo mkdir -p /mnt/projekte\necho 'localhost:/srv/projekte /mnt/projekte nfs defaults,_netdev 0 0' | sudo tee -a /etc/fstab\nsudo mount /mnt/projekte\ngrep projekte /proc/mounts\nnfsstat -m"}
+  muster={["nfs4", "vers=4"]}
+  erfolg="/proc/mounts und nfsstat -m zeigen die NFSv4-Einhängung." />
+
+<Hinweis titel="Prüfungstipp">
+209.2 nennt /proc/mounts und /etc/fstab ausdrücklich. Rechne mit Fragen zu den Spalten der fstab bei NFS, zu _netdev, zu hard und soft und dazu, welche Datei die tatsächlich benutzten Optionen zeigt.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welche Datei zeigt die Optionen, mit denen der Kernel ein NFS-Dateisystem tatsächlich eingehängt hat?', richtig: '/proc/mounts', falsch: ['/etc/fstab', '/var/lib/nfs/etab'], erklaerung: 'fstab enthält nur die Wünsche, etab die Exporte auf dem Server.' },
+  { frage: 'Welche Option hilft, wenn umount bei einem ausgefallenen NFS-Server hängt?', richtig: 'umount -l oder umount -f', falsch: ['umount -a', 'umount -t nfs4'], erklaerung: '-l löst sofort und räumt auf, sobald nichts mehr benutzt wird, -f erzwingt bei NFS.' },
+  { frage: 'Welcher Befehl zeigt die RPC-Dienste auf srv1, ohne sich dort anzumelden?', richtig: 'rpcinfo -p srv1', falsch: ['showmount -a srv1', 'nfsstat -s srv1'], erklaerung: 'showmount -a zeigt Clients mit Einhängungen, nfsstat nur lokale Zähler.' },
+]} />

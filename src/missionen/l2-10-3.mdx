@@ -1,0 +1,175 @@
+---
+id: l2-10-3
+checks:
+  - id: k1
+  - id: reihenfolge
+  - id: k2
+  - id: luecke
+  - id: client
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "smbclient"
+    v: "smbclient -L srv1 -N · smbclient //srv1/scans -U lena[%PW] · -c 'get datei; ls' · -A authfile · Befehle: ls, cd, get, put, mget, mkdir, rm, exit"
+  - t: "Einhängen"
+    v: "Paket cifs-utils · mount -t cifs //srv1/scans /mnt/scans -o username=lena,uid=lena · guest · credentials=/root/.smbcred (chmod 600) · vers=3.1.1"
+  - t: "fstab"
+    v: "//srv1/scans /mnt/scans cifs credentials=/root/.smbcred,uid=lena,_netdev 0 0 · _netdev: erst nach dem Netz · nofail · mount -a"
+  - t: "Namen"
+    v: "nmblookup srv1 · nmblookup -A 192.168.1.10 · <00> Rechner, <20> Dateidienst, <1d> Master Browser · net rpc share list -S srv1 -U lena"
+karten:
+  - f: "Welche Option von smbclient listet die Freigaben eines Servers?"
+    a: ["-L"]
+  - f: "In welchem Paket steckt mount.cifs?"
+    a: ["cifs-utils"]
+  - f: "Welche Mount-Option liest Benutzer und Passwort aus einer Datei?"
+    a: ["credentials", "credentials="]
+  - f: "Welche fstab-Option wartet mit dem Einhängen, bis das Netz da ist?"
+    a: ["_netdev"]
+  - f: "Mit welchem Programm fragst du einen NetBIOS-Namen ab?"
+    a: ["nmblookup"]
+  - f: "Welche Rechte gehören auf eine credentials-Datei?"
+    a: ["600", "0600", "rw-------"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Reihenfolge from '../components/Reihenfolge.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Der Scanner im Büro legt seine PDFs auf srv1 ab, in der Freigabe scans. Lena braucht die Lieferscheine auf werkstatt, am liebsten als Ordner, der nach jedem Neustart wieder da ist. Die Handbücher der Maschinen liegen ebenfalls auf srv1 und sind für alle offen. **Deine Mission: Greif als Client auf die Freigaben von srv1 zu, häng sie dauerhaft ein und finde Rechner über ihre NetBIOS-Namen.** Lernziel 209.1.
+
+## Der Client auf der Kommandozeile
+
+<Karte nr={1} titel="smbclient">
+**smbclient** (Paket smbclient bzw. samba-client) arbeitet wie ein FTP-Client:
+
+```
+smbclient -L srv1 -N                       # Freigaben auflisten, ohne Passwort
+smbclient //srv1/scans -U lena             # Sitzung öffnen, fragt nach dem Passwort
+smb: \> ls
+smb: \> get lieferschein-4711.pdf          # herunterladen ins aktuelle Verzeichnis
+smb: \> put bericht.pdf                    # hochladen
+smb: \> exit
+smbclient //srv1/scans -U lena%geheim -c 'get rechnung-0815.pdf'
+```
+
+`-U lena%geheim` gibt das Passwort gleich mit, landet so aber in der Shell-History und in der Prozessliste. Besser ist `-A datei` mit einer Datei, die `username = lena` und `password = geheim` enthält. `-N` verzichtet auf das Passwort (Gast), `-W LAB` nennt die Arbeitsgruppe oder Domäne.
+
+Seit Samba 4.11 sprechen Client und Server standardmäßig kein SMB1 mehr. Darum endet `smbclient -L` mit `SMB1 disabled -- no workgroup available`: Die Liste der Rechner einer Arbeitsgruppe gibt es nur über SMB1. Für das Auflisten von Freigaben gibt es außerdem `net rpc share list -S srv1 -U lena` und `smbtree` (veraltet).
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: smbclient" fragen={[
+  { frage: 'Warum ist smbclient -U lena%geheim in einem Skript keine gute Idee?', richtig: 'Das Passwort steht in der History und ist in der Prozessliste für alle sichtbar', falsch: ['smbclient verwirft Passwörter auf der Befehlszeile', 'Das Prozentzeichen trennt die Domäne, nicht das Passwort'], erklaerung: 'Besser: -A mit einer Datei, die nur der Benutzer lesen kann.' },
+  { frage: 'smbclient -L srv1 -N endet mit „SMB1 disabled -- no workgroup available“. Was bedeutet das?', richtig: 'Die Liste der Freigaben kam an, nur die Rechnerliste der Arbeitsgruppe fehlt, weil sie SMB1 braucht', falsch: ['Die Verbindung ist gescheitert, srv1 spricht kein SMB', 'Der Gastzugang ist abgeschaltet, -N wird ignoriert'], erklaerung: 'Ein Hinweis, kein Fehler. Der Rückgabecode ist 0.' },
+]} />
+
+## Als Ordner einhängen
+
+<Karte nr={2} titel="mount.cifs und fstab">
+Der Kernel kann SMB selbst einhängen. Das Hilfsprogramm **mount.cifs** aus dem Paket **cifs-utils** reicht Benutzer und Passwort an ihn weiter. Ohne das Paket meldet mount `Ungültige Option; für einige Dateisysteme (z.B. nfs, cifs) werden Sie eventuell ein /sbin/mount.<Typ>-Hilfsprogramm benötigen`.
+
+```
+sudo mount -t cifs //srv1/scans /mnt/scans -o username=lena,uid=lena
+sudo mount -t cifs //srv1/handbuecher /mnt/handbuecher -o guest
+```
+
+| Option | Bedeutung |
+|---|---|
+| `username=`, `password=` | Anmeldung, ohne password fragt mount nach |
+| `credentials=/root/.smbcred` | Datei mit `username=`, `password=` und `domain=` |
+| `guest` | ohne Anmeldung |
+| `uid=`, `gid=` | wem die Dateien auf dem Client gehören (Standard: root) |
+| `file_mode=`, `dir_mode=` | Rechte, die der Client anzeigt |
+| `vers=3.1.1` | Protokollversion, Standard ist die höchste, die beide können |
+
+Weil Windows keine Unix-Besitzer kennt, zeigt der Client alle Dateien mit dem Besitzer aus `uid=`. Was wirklich erlaubt ist, entscheidet der Server.
+
+Damit die Freigabe nach dem Neustart wieder da ist, gehört sie in /etc/fstab:
+
+```
+//srv1/scans  /mnt/scans  cifs  credentials=/root/.smbcred,uid=lena,_netdev  0  0
+```
+
+**_netdev** sagt systemd, dass die Einhängung das Netz braucht. Die Datei mit dem Passwort bekommt die Rechte 600 und gehört root.
+</Karte>
+
+<Reihenfolge id="reihenfolge" titel="Reihenfolge: Dauerhaft einhängen" aufgabe="Bring die Schritte in eine sinnvolle Reihenfolge." schritte={[
+  'sudo apt install cifs-utils',
+  'Datei /root/.smbcred mit username= und password= anlegen',
+  'sudo chmod 600 /root/.smbcred',
+  'sudo mkdir /mnt/scans',
+  'Zeile mit credentials= und _netdev in /etc/fstab eintragen',
+  'sudo mount -a',
+]} />
+
+## Namen im Netz
+
+<Karte nr={3} titel="NetBIOS und nmblookup">
+Ältere Windows-Netze finden Rechner nicht über DNS, sondern über **NetBIOS-Namen**: höchstens 15 Zeichen, dazu ein Typ-Byte. nmbd beantwortet solche Anfragen per Broadcast auf UDP 137 oder meldet sich bei einem WINS-Server an.
+
+```
+nmblookup srv1             # Name → Adresse
+192.168.1.10 SRV1<00>
+nmblookup -A 192.168.1.10  # Adresse → alle Namen des Rechners (Node Status)
+```
+
+| Typ | Bedeutung |
+|---|---|
+| `<00>` | Rechnername bzw. Arbeitsgruppe |
+| `<20>` | Dateiserver-Dienst |
+| `<1d>` | Master Browser des Netzsegments |
+| `<1b>` | Domain Master Browser |
+
+In smb.conf legt `netbios name` den Namen fest (Standard: Hostname in Großbuchstaben), `name resolve order = lmhosts host wins bcast` die Reihenfolge, in der Samba Namen sucht. In den Lernzielen 5.0 (Entwurf) fällt nmblookup weg.
+</Karte>
+
+<Merke>smbclient -L listet, smbclient //host/freigabe öffnet eine Sitzung. mount -t cifs braucht cifs-utils, Passwörter gehören in eine credentials-Datei mit Rechten 600. In der fstab gehört _netdev dazu. nmblookup fragt NetBIOS-Namen ab, -A eine Adresse.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Einhängen" fragen={[
+  { frage: 'Nach dem Einhängen mit mount -t cifs gehören alle Dateien root, und lena kann nichts anlegen. Welche Option fehlt?', richtig: 'uid=lena', falsch: ['user=lena in der fstab', 'nounix,noperm'], erklaerung: 'Ohne uid= zeigt der Client alle Dateien mit dem Besitzer root.' },
+  { frage: 'Was bewirkt _netdev in der fstab?', richtig: 'Die Einhängung wartet, bis das Netz bereit ist', falsch: ['Die Freigabe wird nur eingehängt, wenn ein Benutzer sie öffnet', 'Der Kernel nutzt die Netzwerkkarte statt der Platte als Cache'], erklaerung: 'Einhängen beim ersten Zugriff macht x-systemd.automount oder AutoFS.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: scans in der fstab" aufgabe="Ergänze die Zeile in /etc/fstab und die Datei mit den Zugangsdaten."
+  code={`# /root/.smbcred, Rechte 600
+username=lena
+___=geheim
+
+# /etc/fstab
+//srv1/scans  /mnt/scans  ___  ___=/root/.smbcred,uid=lena,___  0  0`}
+  luecken={[
+    { loesungen: ['password'] },
+    { loesungen: ['cifs'] },
+    { loesungen: ['credentials'] },
+    { loesungen: ['_netdev'] },
+  ]} />
+
+<Terminal id="client" titel="Terminal: Freigaben von srv1" welt={{ freigabe: { client: true } }} aufgaben={[
+  { text: 'Lass dir die Freigaben von srv1 ohne Anmeldung auflisten.', befehl: '^smbclient (-N -L|-L) \\S+( -N)?$', frage: 'Wie heißt die Freigabe mit den Handbüchern?', antwort: ['handbuecher'] },
+  { text: 'Finde die Adresse von srv1 über seinen NetBIOS-Namen.', befehl: '^nmblookup ', frage: 'Welche Adresse hat SRV1?', antwort: ['192.168.1.10'] },
+  { text: 'Hol dir als lena (Passwort geheim) die Datei <code>lieferschein-4711.pdf</code> aus der Freigabe scans in dein Heimatverzeichnis.', zustand: 'datei:/home/lena/lieferschein-4711.pdf~Lieferschein 4711' },
+  { text: 'Häng die Handbücher ohne Anmeldung unter <code>/mnt/handbuecher</code> ein.', zustand: 'cifs:/mnt/handbuecher~guest' },
+  { text: 'Häng scans dauerhaft unter <code>/mnt/scans</code> ein: Zugangsdaten in <code>/root/.smbcred</code> (nur für root lesbar), Dateien sollen lena gehören, und die Einhängung soll erst nach dem Netz starten.', zustand: 'netzfstab:/mnt/scans && cifs:/mnt/scans~uid=1000 && modus:/root/.smbcred=600 && datei:/etc/fstab~credentials=/root/\\.smbcred' },
+  { text: 'Öffne als lena eine Sitzung auf scans und lass dir dort den Inhalt anzeigen.', befehl: '^smbclient //srv1/scans', frage: 'Mit welchem Buchstaben kennzeichnet smbclient in der Liste Ordner wie . und ..?', antwort: ['D'] },
+]} />
+
+<Labor id="labor" titel="Labor: CIFS auf der VM"
+  aufgabe="Häng auf einer zweiten VM (oder auf derselben über localhost) die Freigabe daten aus Mission 10.1 mit einer credentials-Datei ein. Füge die Ausgabe ein."
+  befehl={"sudo apt install -y cifs-utils\nprintf 'username=lena\\npassword=DEINPASSWORT\\n' | sudo tee /root/.smbcred >/dev/null\nsudo chmod 600 /root/.smbcred\nsudo mkdir -p /mnt/daten\nsudo mount -t cifs //localhost/daten /mnt/daten -o credentials=/root/.smbcred,uid=$(id -u)\ngrep cifs /proc/mounts\nls -l /mnt/daten"}
+  muster={["cifs", "vers=3"]}
+  erfolg="/proc/mounts zeigt die Einhängung mit Typ cifs und der ausgehandelten Version." />
+
+<Hinweis titel="Prüfungstipp">
+209.1 nennt smbclient, mount.cifs und nmblookup ausdrücklich. Merk dir die Optionen -L, -U, -N und -c von smbclient und die Mount-Optionen username, password, credentials und guest.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welcher Befehl zeigt alle NetBIOS-Namen, die der Rechner 192.168.1.10 anmeldet?', richtig: 'nmblookup -A 192.168.1.10', falsch: ['nmblookup -L 192.168.1.10', 'smbclient -N -A 192.168.1.10'], erklaerung: '-A fragt den Node Status einer Adresse ab. Bei smbclient nennt -A eine Datei mit Zugangsdaten.' },
+  { frage: 'Was enthält eine Datei für credentials= von mount.cifs?', richtig: 'Zeilen wie username=lena, password=geheim und optional domain=LAB', falsch: ['Den NT-Hash des Passworts aus der passdb.tdb des Servers', 'Ein Kerberos-Ticket, das kinit vorher erzeugt hat'], erklaerung: 'Klartext, darum gehört sie root und hat die Rechte 600.' },
+  { frage: 'mount -t cifs scheitert mit „mount error(13): Permission denied“. Was ist die häufigste Ursache?', richtig: 'Falscher Benutzer oder falsches Passwort', falsch: ['cifs-utils ist nicht installiert', 'Der Einhängepunkt existiert nicht'], erklaerung: 'Ohne cifs-utils meldet mount eine ungültige Option, ohne Einhängepunkt fehlt das Verzeichnis.' },
+]} />

@@ -1,0 +1,139 @@
+{
+ "name": "testparm: Rückgabecodes für smb.conf",
+ "version": "echo $(smbd -V) $(dpkg-query -W -f='${Package}=${Version} ' samba smbclient nfs-kernel-server 2>/dev/null || rpm -q --qf '%{NAME}=%{VERSION}-%{RELEASE} ' samba samba-client nfs-utils)",
+ "welt": {
+  "freigabe": {
+   "samba": true
+  }
+ },
+ "vorbereitung": [],
+ "faelle": [
+  {
+   "name": "testparm: einfache Freigabe",
+   "dateien": {
+    "/tmp/lth-smb.conf": {
+     "inhalt": "[global]\n   workgroup = LAB\n[daten]\n   path = /srv/daten\n   valid users = @werkstatt\n   read only = no\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "testparm -s /tmp/lth-smb.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "testparm: Gastfreigabe",
+   "dateien": {
+    "/tmp/lth-smb.conf": {
+     "inhalt": "[global]\n   workgroup = LAB\n   map to guest = bad user\n[oeffentlich]\n   path = /tmp\n   guest ok = yes\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "testparm -s /tmp/lth-smb.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "testparm: unbekannter Parameter",
+   "dateien": {
+    "/tmp/lth-smb.conf": {
+     "inhalt": "[global]\n   workgroup = LAB\n   foo = bar\n[d]\n   path = /tmp\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "testparm -s /tmp/lth-smb.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "testparm: kein Wahrheitswert",
+   "dateien": {
+    "/tmp/lth-smb.conf": {
+     "inhalt": "[global]\n   workgroup = LAB\n[d]\n   path = /tmp\n   read only = vielleicht\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "testparm -s /tmp/lth-smb.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "testparm: security = share",
+   "dateien": {
+    "/tmp/lth-smb.conf": {
+     "inhalt": "[global]\n   security = share\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "testparm -s /tmp/lth-smb.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "testparm: ads ohne realm",
+   "dateien": {
+    "/tmp/lth-smb.conf": {
+     "inhalt": "[global]\n   security = ads\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "testparm -s /tmp/lth-smb.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "testparm: Mitglied mit idmap",
+   "dateien": {
+    "/tmp/lth-smb.conf": {
+     "inhalt": "[global]\n   workgroup = LAB\n   realm = LAB.EXAMPLE.ORG\n   security = ads\n   idmap config * : backend = tdb\n   idmap config * : range = 3000-7999\n   idmap config LAB : backend = rid\n   idmap config LAB : range = 10000-999999\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "testparm -s /tmp/lth-smb.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "testparm: Abschnitt nicht geschlossen",
+   "dateien": {
+    "/tmp/lth-smb.conf": {
+     "inhalt": "[global]\n   workgroup = LAB\n[daten\n   path = /tmp\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "testparm -s /tmp/lth-smb.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "testparm: homes mit Platzhalter",
+   "dateien": {
+    "/tmp/lth-smb.conf": {
+     "inhalt": "[global]\n   workgroup = LAB\n[homes]\n   browseable = no\n   read only = no\n   valid users = %S\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "testparm -s /tmp/lth-smb.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "testparm: hosts allow und force group",
+   "dateien": {
+    "/tmp/lth-smb.conf": {
+     "inhalt": "[global]\n   workgroup = LAB\n   hosts allow = 127.0.0.1 192.168.1.\n[d]\n   path = /tmp\n   force group = users\n   create mask = 0660\n   directory mask = 2770\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "testparm -s /tmp/lth-smb.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "testparm: Datei fehlt",
+   "dateien": {},
+   "befehl": "testparm -s /tmp/lth-gibtsnicht.conf",
+   "aufraeumen": []
+  },
+  {
+   "name": "testparm: einzelner Parameter",
+   "dateien": {
+    "/tmp/lth-smb.conf": {
+     "inhalt": "[global]\n   workgroup = LAB\n[d]\n   path = /tmp\n   writable = yes\n",
+     "modus": "644"
+    }
+   },
+   "befehl": "testparm -s --section-name d --parameter-name 'read only' /tmp/lth-smb.conf",
+   "aufraeumen": []
+  }
+ ]
+}

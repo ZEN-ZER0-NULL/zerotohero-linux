@@ -27,7 +27,7 @@
 | Kampagne | Zertifikat | Prüfungen | Lernziele | Stand |
 | :---: | --- | --- | :---: | :---: |
 | 1 | LPIC-1 Linux Administrator | 101-500, 102-500 | v5.0 | komplett spielbar: Akt 0 bis 10, Generalproben 101 und 102 |
-| 2 | LPIC-2 Linux Engineer | 201-450, 202-450 | v4.5 | im Aufbau: Akt 0 bis 9 spielbar (Topics 200 bis 208), Generalprobe 201. Stoff, der im angekündigten Entwurf 5.0 entfällt oder umzieht, ist in den Missionen gekennzeichnet |
+| 2 | LPIC-2 Linux Engineer | 201-450, 202-450 | v4.5 | im Aufbau: Akt 0 bis 10 spielbar (Topics 200 bis 209), Generalprobe 201. Stoff, der im angekündigten Entwurf 5.0 entfällt oder umzieht, ist in den Missionen gekennzeichnet |
 | 3 | LPIC-3 Security | 303-300 | v3.0 | Lehrplan steht |
 
 Jede Prüfung hat 60 Fragen in 90 Minuten. Bestanden ist ab 500 auf einer Skala von 200 bis 800.
@@ -65,7 +65,8 @@ Jede Prüfung hat 60 Fragen in 90 Minuten. Bestanden ist ab 500 auf einer Skala 
 | 7 | 206 | Tarballs prüfen und auspacken, configure, make, make check und make install, -dev-Pakete, patch und diff, install, DESTDIR und make uninstall, Sicherungskonzept und Medien, Amanda, Bacula, Bareos und BackupPC, tar voll und inkrementell mit -g, tar -d, Bänder mit /dev/st0, /dev/nst0 und mt, dd, rsync über SSH, /etc/issue, issue.net, motd, wall, shutdown und /run/nologin, Bosskampf, Generalprobe 201 | ✅ |
 | 8 | 207 | BIND als Cache mit acl, allow-recursion und forwarders, rndc, kill -HUP und logging, Zonendateien mit SOA und allen Eintragstypen, named-checkconf und named-checkzone, Rückwärtszonen, Wurzelserver, Delegation mit Glue, sekundärer Server mit NOTIFY und allow-transfer, named-compilezone und raw, named als einfacher Benutzer und mit bind-chroot, version none, TSIG, Split DNS mit Weiterleitungszonen, DNSSEC mit dnssec-keygen und dnssec-signzone, DANE, Bosskampf, Probeprüfung | ✅ |
 | 9 | 208 | Apache auf Debian und Red Hat, virtuelle Hosts nach Name und Adresse, Require, .htaccess, htpasswd und Gruppen, Umleitungen, MPM und ihre Grenzen, mod_status, PHP mit mod_php und php-fpm, eigene CA mit openssl, CSR und SAN, mod_ssl, Zwischenzertifikate, SNI, SSLProtocol und Härten, Squid mit ACLs, http_access, Anmeldung und Cache, Nginx als Webserver und Reverse Proxy mit upstream, Bosskampf, Probeprüfung | ✅ |
-| 10–13 | 209–212 | Samba und NFS, DHCP, PAM und LDAP, E-Mail, Sicherheit | 📝 |
+| 10 | 209 | Samba mit smb.conf und testparm, Freigaben, smbpasswd und pdbedit, valid users, write list, force group, Masken, [homes], hosts allow, smbstatus und smbcontrol, smbclient, mount.cifs mit credentials und fstab, nmblookup, Mitglied einer AD-Domäne mit net ads join, idmap, winbind und samba-tool, NFS-Exporte mit exportfs, Squash-Optionen, rpcbind und rpcinfo, TCP Wrapper, NFS-Clients mit fstab, /proc/mounts und nfsstat, Bosskampf, Probeprüfung | ✅ |
+| 11–13 | 210–212 | DHCP, PAM und LDAP, E-Mail, Sicherheit | 📝 |
 
 ✅ spielbar · 📝 Lehrplan steht, Missionen folgen
 
@@ -116,7 +117,7 @@ Am meisten hilft gerade:
 - [ ] **Feedback von Einsteigern.** Wo bist du hängen geblieben?
 - [ ] **Prüfungserfahrung.** Wer die Prüfung abgelegt hat: Welche Themen kamen stärker dran als gedacht? (Bitte keine Prüfungsfragen weitergeben, das verbieten die Regeln des LPI.)
 - [x] LPIC-1 komplett (Akt 0 bis 10, Generalproben 101 und 102)
-- [x] LPIC-2 Akt 0 bis 9 (Labor, Topics 200 bis 208, Generalprobe 201)
+- [x] LPIC-2 Akt 0 bis 10 (Labor, Topics 200 bis 209, Generalprobe 201)
 - [ ] LPIC-2 Akt 10 bis 13 (Topics 209 bis 212, Generalprobe 202)
 - [ ] LPIC-3 Security
 - [ ] **Labor-Aufgaben testen** auf anderen Distributionen und mit anderen Virtualisierern.

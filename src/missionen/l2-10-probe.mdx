@@ -1,0 +1,21 @@
+---
+id: l2-10-probe
+abzeichen: "Topic 209 bestanden"
+checks:
+  - id: probe
+---
+import Probe from '../components/Probe.astro';
+import Karte from '../components/Karte.astro';
+import Hinweis from '../components/Hinweis.astro';
+
+Topic 209 bringt in der Prüfung 202 ungefähr **8 von 60 Fragen**: etwa fünf zu Samba (209.1) und drei zu NFS (209.2). **Deine Mission: Bestehe die Probe mit mindestens 80 %.**
+
+<Karte nr={1} titel="Was diese Probe mischt">
+Neben Topic 209 kommen Fragen aus LPIC-1, auf denen der Stoff aufbaut: Dateisysteme einhängen und die fstab (104.3), Rechte, setgid und Besitz (104.5) und Sicherheit auf Rechnerebene mit TCP Wrappern (110.2). Dazu kommt AutoFS aus Topic 203 (203.3), das NFS-Exporte bei Bedarf einhängt.
+</Karte>
+
+<Hinweis titel="Zum Tempo">
+20 Fragen in 30 Minuten. Gemischt nach den Gewichten der Lernziele: etwa drei Viertel aus Topic 209, der Rest aus der Wiederholung. Falsch beantwortete Fragen landen morgen in deiner Wiederholung.
+</Hinweis>
+
+<Probe id="probe" titel="Probeprüfung: Topic 209 mit Wiederholung" ziele={['209.1', '209.2', '104.3', '104.5', '110.2', '203.3']} anzahl={20} />

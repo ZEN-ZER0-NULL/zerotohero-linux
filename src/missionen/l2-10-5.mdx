@@ -1,0 +1,181 @@
+---
+id: l2-10-5
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: exporte
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Pakete und Dienste"
+    v: "Debian: nfs-kernel-server · Red Hat: nfs-utils · systemctl enable --now nfs-server · rpcbind (Port 111) · rpc.mountd · nfsd (TCP 2049) · NFSv4 braucht nur 2049"
+  - t: "/etc/exports"
+    v: "/srv/projekte 192.168.1.0/24(rw,sync,no_subtree_check) 192.168.1.40(ro) · kein Leerzeichen vor ( · * = alle · rw|ro · sync|async · root_squash|no_root_squash · all_squash · anonuid= anongid="
+  - t: "exportfs"
+    v: "exportfs -ra (alles neu einlesen) · exportfs -v · exportfs -u HOST:/pfad · exportfs -o rw HOST:/pfad (vorübergehend) · /var/lib/nfs/etab"
+  - t: "Prüfen"
+    v: "showmount -e [host] · showmount -a · rpcinfo -p [host] · nfsstat -s · /etc/hosts.allow, /etc/hosts.deny: rpcbind mountd"
+karten:
+  - f: "In welcher Datei stehen die NFS-Exporte?"
+    a: ["/etc/exports", "exports"]
+  - f: "Welcher Befehl liest /etc/exports neu ein, ohne den Server neu zu starten?"
+    a: ["exportfs -ra", "exportfs -r"]
+  - f: "Welche Export-Option macht root auf dem Client zu nobody?"
+    a: ["root_squash"]
+  - f: "Welcher Befehl zeigt die Exporte eines Servers aus Sicht des Clients?"
+    a: ["showmount -e"]
+  - f: "Auf welchem Port lauscht rpcbind?"
+    a: ["111"]
+  - f: "Welcher Befehl listet die RPC-Dienste eines Rechners?"
+    a: ["rpcinfo -p"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Windows-Rechner bekommen ihre Daten jetzt per Samba. Die Linux-Rechner im Labor, max-pc und der Lasercutter-Rechner laser, sollen /srv/projekte aber direkt per NFS einhängen: schneller, mit echten Unix-Rechten und ohne zweites Passwort. Laser darf nur lesen, und eine Ablage für Messdaten soll allen Schreibenden dieselbe Gruppe geben. **Deine Mission: Mach werkstatt zum NFS-Server, exportiere die Verzeichnisse mit passenden Optionen und schränke den Zugriff ein.** Lernziel 209.2.
+
+## Wie NFS arbeitet
+
+<Karte nr={1} titel="Kernel, RPC und Versionen">
+**NFS** (Network File System) stammt aus der Unix-Welt. Der Server läuft im Kernel (nfsd), die Programme drumherum stecken in **nfs-kernel-server** (Debian) bzw. **nfs-utils** (Red Hat). Der Dienst heißt auf beiden `nfs-server`, auf Debian gibt es zusätzlich den Namen `nfs-kernel-server`.
+
+NFS baut auf **RPC** (Remote Procedure Call) auf. Jeder RPC-Dienst hat eine Programmnummer und meldet seinen Port beim **Portmapper** an, heute **rpcbind** auf Port 111:
+
+| Programm | Nummer | Port |
+|---|---|---|
+| portmapper (rpcbind) | 100000 | 111 |
+| nfs | 100003 | 2049 |
+| mountd | 100005 | wechselnd, Debian und Red Hat: 20048 |
+| nlockmgr (Sperren) | 100021 | wechselnd |
+| status (rpc.statd) | 100024 | wechselnd |
+
+`rpcinfo -p` listet, was bei rpcbind angemeldet ist.
+
+| Version | Besonderheiten |
+|---|---|
+| NFSv3 | zustandslos, braucht rpcbind, mountd, lockd und statd, UDP oder TCP |
+| NFSv4 | nur TCP 2049, Sperren eingebaut, ein Pseudo-Dateisystem für alle Exporte, Kerberos (`sec=krb5`), Benutzer über Namen statt Nummern (idmapd) |
+
+Moderne Clients versuchen zuerst NFSv4.2. NFS prüft standardmäßig nur die UID und GID, die der Client mitschickt (`sec=sys`). Wer root auf einem Client ist, könnte also jede UID vortäuschen. Darum gehört NFS ohne Kerberos nur in vertrauenswürdige Netze.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: RPC" fragen={[
+  { frage: 'Eine Firewall lässt nur TCP 2049 zum NFS-Server durch. Welche Clients können einhängen?', richtig: 'Clients mit NFSv4, denn v4 braucht weder rpcbind noch mountd', falsch: ['Nur Clients mit NFSv3, die über UDP sprechen', 'Keine, ohne Port 111 findet kein Client den Server'], erklaerung: 'NFSv3 braucht zusätzlich 111 und die Ports von mountd, lockd und statd.' },
+  { frage: 'Was macht rpcbind?', richtig: 'Es teilt Clients mit, auf welchem Port ein RPC-Programm wie mountd lauscht', falsch: ['Es verschlüsselt RPC-Aufrufe mit Kerberos', 'Es bindet NFS-Exporte an Netzwerkkarten'], erklaerung: 'Früher hieß der Dienst portmap.' },
+]} />
+
+## Exporte
+
+<Karte nr={2} titel="/etc/exports und exportfs">
+Jede Zeile in **/etc/exports** nennt ein Verzeichnis und danach Clients mit ihren Optionen in Klammern, **ohne Leerzeichen** davor:
+
+```
+/srv/projekte  192.168.1.0/24(rw,sync,no_subtree_check)  192.168.1.40(ro,sync,no_subtree_check)
+/srv/ablage    *(rw,sync,no_subtree_check,all_squash,anonuid=1100,anongid=1100)
+```
+
+Clients: einzelne Rechner (Name oder Adresse), Netze (`192.168.1.0/24`), Platzhalter (`*.lab.example.org`), NIS-Netzgruppen (`@gruppe`) oder `*` für alle. Ein Leerzeichen vor der Klammer ändert die Bedeutung: `192.168.1.0/24 (rw)` exportiert an das Netz mit den Standardoptionen (nur lesen) und **an alle Welt** mit rw.
+
+| Option | Bedeutung |
+|---|---|
+| `ro` / `rw` | nur lesen (Standard) / lesen und schreiben |
+| `sync` / `async` | erst nach dem Schreiben auf Platte antworten (Standard) / sofort |
+| `root_squash` | root vom Client wird zu nobody (65534), Standard |
+| `no_root_squash` | root bleibt root, gefährlich |
+| `all_squash` | alle Benutzer werden zu nobody |
+| `anonuid=`, `anongid=` | UID und GID statt nobody |
+| `subtree_check` / `no_subtree_check` | prüfen, ob eine Datei im exportierten Teilbaum liegt / nicht (Standard) |
+| `secure` / `insecure` | nur Anfragen von Ports unter 1024 (Standard) / alle |
+| `fsid=0` | Wurzel des NFSv4-Pseudo-Dateisystems |
+
+**exportfs** überträgt die Datei in die Tabelle des Kernels (/var/lib/nfs/etab):
+
+```
+sudo exportfs -ra                         # alles neu einlesen, Entferntes zurückziehen
+sudo exportfs -v                          # aktuelle Exporte mit allen Optionen
+sudo exportfs -u 192.168.1.40:/srv/projekte   # einen Export zurückziehen
+sudo exportfs -o ro 192.168.1.50:/srv/ablage  # vorübergehend, ohne /etc/exports
+```
+
+Fehlt `sync` oder `async` bzw. `subtree_check` oder `no_subtree_check`, warnt exportfs.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Export-Optionen" aufgabe="Ordne jeder Option ihre Wirkung zu." paare={[
+  { links: 'root_squash', rechts: 'root vom Client wird zu nobody' },
+  { links: 'no_root_squash', rechts: 'root vom Client bleibt root' },
+  { links: 'all_squash', rechts: 'alle Benutzer werden zu nobody' },
+  { links: 'anonuid=1100', rechts: 'UID für gequetschte Zugriffe' },
+  { links: 'sync', rechts: 'Antwort erst nach dem Schreiben auf Platte' },
+  { links: 'insecure', rechts: 'auch Anfragen von Ports ab 1024' },
+]} extra={['Zugriff nur über Kerberos']} />
+
+## Absichern und beobachten
+
+<Karte nr={3} titel="TCP Wrapper, showmount, nfsstat">
+rpcbind und rpc.mountd sind mit **libwrap** gebaut und beachten /etc/hosts.allow und /etc/hosts.deny (TCP Wrapper, LPIC-1 110.2):
+
+```
+# /etc/hosts.deny
+rpcbind mountd: ALL
+# /etc/hosts.allow
+rpcbind mountd: 192.168.1.0/24 127.0.0.1
+```
+
+Das schützt nur NFSv3, denn NFSv4 fragt weder rpcbind noch mountd. Wirklich schützen Export-Optionen, Firewall und bei Bedarf Kerberos.
+
+**showmount** fragt mountd: `showmount -e` zeigt die Exporte, `showmount -a` wer was eingehängt hat (nur NFSv3 zuverlässig). **nfsstat** zeigt Zähler: `-s` des Servers, `-c` des Clients, `-m` die eingehängten NFS-Dateisysteme mit ihren Optionen.
+</Karte>
+
+<Merke>Exporte in /etc/exports, kein Leerzeichen vor der Klammer. exportfs -ra übernimmt, exportfs -v zeigt. Standard ist ro, sync, root_squash. rpcbind auf 111 vermittelt die RPC-Ports, NFS selbst nutzt 2049, NFSv4 nur diesen. TCP Wrapper schützen rpcbind und mountd.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Exporte" fragen={[
+  { frage: 'In /etc/exports steht /srv/projekte 192.168.1.0/24 (rw). Was passiert?', richtig: 'Das Labornetz darf nur lesen, alle anderen Rechner dürfen schreiben', falsch: ['Das Labornetz darf schreiben, das Leerzeichen ist egal', 'exportfs verweigert die Zeile und exportiert nichts'], erklaerung: 'exportfs warnt mit „No host name given … suggest *(rw…)“, exportiert aber trotzdem.' },
+  { frage: 'root auf max-pc legt in einem Export mit Standardoptionen eine Datei an. Wem gehört sie auf dem Server?', richtig: 'nobody (UID 65534)', falsch: ['root, wie auf dem Client', 'dem Besitzer des exportierten Verzeichnisses'], erklaerung: 'root_squash ist Standard. Mit no_root_squash würde die Datei root gehören.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Ablage für alle" aufgabe="Ergänze die Zeile und die Befehle. Alle Clients sollen schreiben, neue Dateien gehören UID und GID 1100."
+  code={`/srv/ablage  ___(rw,sync,no_subtree_check,___,anonuid=1100,___=1100)
+
+$ sudo exportfs ___
+$ showmount ___ localhost`}
+  luecken={[
+    { loesungen: ['*'] },
+    { loesungen: ['all_squash'] },
+    { loesungen: ['anongid'] },
+    { loesungen: ['-ra', '-r', '-ar'] },
+    { loesungen: ['-e'] },
+  ]} />
+
+<Terminal id="exporte" titel="Terminal: NFS auf werkstatt" welt={{ freigabe: { nfs: true, daten: true } }} aufgaben={[
+  { text: 'Lass dir zeigen, welche RPC-Dienste auf werkstatt angemeldet sind.', befehl: '^rpcinfo -p', frage: 'Auf welchem Port lauscht mountd?', antwort: ['20048'] },
+  { text: 'Exportiere <code>/srv/projekte</code> (lege es an, falls nötig) an das Labornetz 192.168.1.0/24 zum Lesen und Schreiben, an laser (192.168.1.40) nur zum Lesen. Keine Warnungen von exportfs.', zustand: 'nfs(von=192.168.1.41):/srv/projekte=rw && nfs(von=192.168.1.40):/srv/projekte=ro && nfs(von=10.20.0.5):/srv/projekte=nein && nfsexport:/srv/projekte@192.168.1.0/24~no_subtree_check && nfsexport:/srv/projekte@192.168.1.0/24~(^|,)sync' },
+  { text: 'Lege <code>/srv/ablage</code> an und exportiere es an alle. Jeder Zugriff, auch von root, soll als UID und GID 1100 (Gruppe werkstatt) ankommen.', zustand: 'nfsuid(von=192.168.1.41,uid=1000):/srv/ablage=1100 && nfsuid(von=192.168.1.41,uid=0):/srv/ablage=1100 && nfs(von=192.168.1.41):/srv/ablage=rw' },
+  { text: 'Prüf aus Sicht eines Clients, was werkstatt exportiert.', befehl: '^showmount -e', frage: 'Was zeigt showmount bei /srv/ablage statt einer Liste von Clients?', antwort: ['(everyone)', 'everyone'] },
+  { text: 'Erlaube rpcbind und mountd per TCP Wrapper nur noch dem Labornetz und werkstatt selbst. Die Prüfung kommt aus dem Firmennetz (10.20.0.5).', zustand: 'nfs(von=10.20.0.5):/srv/ablage=nein && nfs(von=192.168.1.41):/srv/ablage=rw && nfs(von=127.0.0.1):/srv/ablage=rw' },
+  { text: 'Zieh den Export für laser zurück, ohne /etc/exports zu ändern.', zustand: 'nfs(von=192.168.1.40):/srv/projekte=rw && nfs(von=192.168.1.41):/srv/projekte=rw' },
+]} />
+
+<Labor id="labor" titel="Labor: NFS-Server auf der VM"
+  aufgabe="Richte auf einer Debian-VM einen NFS-Export ein und häng ihn über localhost ein. Füge die Ausgabe ein."
+  befehl={"sudo apt install -y nfs-kernel-server\nsudo mkdir -p /srv/projekte\necho '/srv/projekte 127.0.0.1(rw,sync,no_subtree_check)' | sudo tee -a /etc/exports\nsudo exportfs -ra\nsudo exportfs -v\nshowmount -e localhost\nrpcinfo -p | grep -E 'nfs|mountd' | head -4"}
+  muster={["/srv/projekte\\s+127\\.0\\.0\\.1\\(", "Export list for localhost", "mountd"]}
+  erfolg="exportfs -v zeigt den Export mit allen Optionen, showmount und rpcinfo finden ihn." />
+
+<Hinweis titel="Prüfungstipp">
+209.2 nennt /etc/exports, exportfs, showmount, nfsstat, /proc/mounts, /etc/fstab, rpcinfo, mountd und portmapper, dazu TCP Wrapper und NFSv4 als Wissensgebiet. Achte in Fragen auf das Leerzeichen vor der Klammer und auf die Standardoptionen ro, sync und root_squash.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Du hast /etc/exports geändert. Welcher Befehl übernimmt die Änderung, ohne eingehängte Clients zu stören?', richtig: 'exportfs -ra', falsch: ['systemctl restart rpcbind', 'showmount -r'], erklaerung: 'Gleich wirkt systemctl reload nfs-server, das ebenfalls exportfs -r aufruft.' },
+  { frage: 'Welche Programmnummer hat mountd bei rpcbind?', richtig: '100005', falsch: ['100003', '100000'], erklaerung: '100000 ist der Portmapper, 100003 NFS selbst.' },
+  { frage: 'Wofür steht fsid=0 bei NFSv4?', richtig: 'Der Export ist die Wurzel des Pseudo-Dateisystems, Clients hängen ihn als / ein', falsch: ['Der Export liegt auf der ersten Festplatte des Servers', 'Der Export bekommt keine Dateisystem-ID und ist gesperrt'], erklaerung: 'Ohne fsid=0 baut der Server das Pseudo-Dateisystem aus allen Exporten selbst zusammen.' },
+]} />

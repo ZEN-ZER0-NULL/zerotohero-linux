@@ -1,0 +1,168 @@
+---
+id: l2-10-2
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: rechte
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Wer darf?"
+    v: "valid users = lena @werkstatt · invalid users = root · read list · write list · admin users · hosts allow = 127.0.0.1 192.168.1. · hosts deny = ALL · guest ok · map to guest = bad user"
+  - t: "Dateien"
+    v: "force user · force group · create mask = 0660 · directory mask = 2770 · [homes] mit valid users = %S · %U Benutzer · %S Freigabe · %m Rechner"
+  - t: "Server"
+    v: "security = user|ads|domain · server role = standalone server|member server · username map = /etc/samba/smbusers · passdb backend = tdbsam"
+  - t: "Verwalten"
+    v: "smbstatus (-b Sitzungen, -S Freigaben, -L Sperren) · smbcontrol smbd reload-config · smbcontrol smbd close-share NAME · pdbedit -L [-v] · smbpasswd -d|-e|-x"
+karten:
+  - f: "Welcher Parameter erlaubt in einer nur lesbaren Freigabe ausgewählten Benutzern das Schreiben?"
+    a: ["write list"]
+  - f: "Mit welchem Parameter gehören alle neuen Dateien einer Freigabe der Gruppe werkstatt?"
+    a: ["force group = werkstatt", "force group"]
+  - f: "Welcher Abschnitt gibt jedem Benutzer sein Heimatverzeichnis frei?"
+    a: ["[homes]", "homes"]
+  - f: "Welches Programm zeigt, wer gerade mit welchen Freigaben verbunden ist?"
+    a: ["smbstatus"]
+  - f: "Wie sperrst du das Samba-Konto von max, ohne es zu löschen?"
+    a: ["smbpasswd -d max"]
+  - f: "Welches Programm listet alle Samba-Benutzer auf?"
+    a: ["pdbedit -L", "pdbedit"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Die Freigaben laufen, und schon kommen Wünsche: Anna aus dem Büro soll die Aufträge lesen, aber nichts ändern. Jeder soll sein Heimatverzeichnis vom Windows-Rechner aus öffnen können. Aus dem Netz der Firma soll niemand an die Freigaben kommen. Und Max ist ab morgen drei Wochen im Urlaub. **Deine Mission: Regle, wer auf welche Freigabe darf, sorg für passende Rechte an neuen Dateien und verwalte die laufenden Verbindungen.** Lernziel 209.1.
+
+## Zugriff regeln
+
+<Karte nr={1} titel="Benutzer, Gruppen, Rechner">
+Diese Parameter stehen in einer Freigabe oder als Vorgabe für alle in `[global]`. Gruppen beginnen mit `@` (Unix-Gruppe) oder `+`.
+
+| Parameter | Wirkung |
+|---|---|
+| `valid users = lena @werkstatt` | nur diese dürfen hinein, alle anderen bekommen ACCESS_DENIED |
+| `invalid users = root @gesperrt` | diese nie, gilt vor valid users |
+| `read list = anna` | nur lesen, auch wenn die Freigabe beschreibbar ist |
+| `write list = @werkstatt` | schreiben, auch wenn die Freigabe nur lesbar ist |
+| `admin users = lena` | arbeitet in der Freigabe als root |
+| `hosts allow = 127.0.0.1 192.168.1.` | nur diese Rechner (Netz mit Punkt am Ende, als CIDR oder mit Maske) |
+| `hosts deny = ALL` | alle anderen nicht |
+
+`hosts allow` gilt vor `hosts deny`. In `[global]` gesetzt gilt es für alle Freigaben, auch für die Liste mit `smbclient -L`.
+
+Für die Anmeldung bestimmt **security**, wer Passwörter prüft:
+
+| security | Prüfung |
+|---|---|
+| `user` | Samba selbst mit der eigenen Datenbank (Standard, `server role = standalone server`) |
+| `ads` | ein Active-Directory-Domänencontroller über Kerberos (Mission 10.4) |
+| `domain` | ein Domänencontroller im Stil von Windows NT 4 |
+| `share` | ein Passwort je Freigabe, seit Samba 4 entfernt: testparm meldet `Ignoring invalid value 'share'` und bricht ab |
+
+Mit **username map** lassen sich Windows-Namen auf Unix-Namen abbilden, etwa `username map = /etc/samba/smbusers` mit der Zeile `lena = Lena.Berger`.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Zugriff" fragen={[
+  { frage: 'Eine Freigabe hat read only = yes und write list = @werkstatt. Was darf lena aus der Gruppe werkstatt?', richtig: 'Lesen und schreiben', falsch: ['Nur lesen, read only gewinnt immer', 'Nichts, weil sich beide Parameter widersprechen'], erklaerung: 'write list hebt read only für die genannten Benutzer auf, read list senkt read only = no ab.' },
+  { frage: 'In [global] steht hosts allow = 127.0.0.1 192.168.1. Was bedeutet der Punkt am Ende?', richtig: 'Alle Adressen, die mit 192.168.1. beginnen, also das ganze Netz', falsch: ['Einen Tippfehler, der die Zeile ungültig macht', 'Den Rechner 192.168.1.0 und sonst keinen'], erklaerung: 'Gleich wirken 192.168.1.0/24 und 192.168.1.0/255.255.255.0.' },
+]} />
+
+## Wem gehören neue Dateien?
+
+<Karte nr={2} titel="force, mask und Platzhalter">
+Samba legt Dateien als der Unix-Benutzer an, der sich angemeldet hat, mit dessen primärer Gruppe. Bei einer gemeinsamen Ablage ist das selten gewollt:
+
+| Parameter | Wirkung |
+|---|---|
+| `force user = lena` | alle arbeiten als lena |
+| `force group = werkstatt` | alle arbeiten mit der Gruppe werkstatt, neue Dateien gehören ihr |
+| `create mask = 0660` | höchstens diese Rechte für neue Dateien |
+| `directory mask = 2770` | höchstens diese Rechte für neue Ordner, 2 = setgid |
+
+Mit `force group` darf auch jemand außerhalb der Unix-Gruppe in einen Ordner mit Rechten 2770 schreiben, denn er arbeitet dort mit dieser Gruppe. Zu den Unix-Rechten kommt also immer die Frage, als wer Samba gerade arbeitet.
+
+`[homes]` braucht keinen `path`: Samba nimmt das Heimatverzeichnis aus /etc/passwd und nennt die Freigabe wie den Benutzer. Damit nicht jeder fremde Heimatverzeichnisse öffnet, gehört `valid users = %S` hinein: **%S** ist der Name der Freigabe, hier also der Name des Besitzers. Weitere Platzhalter: **%U** der angemeldete Benutzer, **%m** der Name des Client-Rechners, **%h** der Name des Servers. `browseable = no` versteckt `homes` in der Liste, die eigene Freigabe sieht jeder trotzdem.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Platzhalter und Parameter" aufgabe="Ordne jedem Eintrag die richtige Bedeutung zu." paare={[
+  { links: '%S', rechts: 'Name der aktuellen Freigabe' },
+  { links: '%U', rechts: 'Benutzer, der sich angemeldet hat' },
+  { links: '%m', rechts: 'NetBIOS-Name des Clients' },
+  { links: 'force group', rechts: 'Gruppe, mit der alle in der Freigabe arbeiten' },
+  { links: 'create mask', rechts: 'höchste Rechte für neue Dateien' },
+  { links: 'invalid users', rechts: 'Benutzer, die nie hinein dürfen' },
+]} extra={['Passwort des Gastkontos']} />
+
+## Den laufenden Server verwalten
+
+<Karte nr={3} titel="smbstatus, smbcontrol, pdbedit">
+**smbstatus** zeigt als root, wer verbunden ist: `-b` die Sitzungen mit Benutzer und Rechner, `-S` die Freigaben, `-L` die gesperrten Dateien. Ohne Option zeigt es alles.
+
+**smbcontrol** schickt laufenden Diensten Nachrichten:
+
+```
+sudo smbcontrol smbd reload-config       # smb.conf sofort für alle neu lesen
+sudo smbcontrol smbd close-share daten   # alle Verbindungen zu daten trennen
+sudo smbcontrol smbd kill-client-ip 192.168.1.41
+sudo smbcontrol nmbd ping
+```
+
+Konten verwaltet **smbpasswd**: `-d` sperrt (disable), `-e` entsperrt (enable), `-x` löscht. Mehr kann **pdbedit**: `pdbedit -L` listet alle Samba-Benutzer, `-L -v` mit allen Feldern, `pdbedit -a -u lena` legt an, `-x -u lena` löscht. Ein gesperrtes Konto bekommt bei der Anmeldung `NT_STATUS_ACCOUNT_DISABLED`, ein falsches Passwort `NT_STATUS_LOGON_FAILURE`, eine Freigabe ohne Recht `NT_STATUS_ACCESS_DENIED`.
+</Karte>
+
+<Merke>valid users, invalid users, read list, write list und hosts allow regeln den Zugang, danach entscheiden die Unix-Rechte. force group und die Masken bestimmen, wem neue Dateien gehören. [homes] mit valid users = %S. smbstatus zeigt Verbindungen, smbcontrol steuert, pdbedit und smbpasswd verwalten Konten.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Rechte" fragen={[
+  { frage: 'Anna steht in valid users von [daten], bekommt aber beim Öffnen von /srv/daten (root:werkstatt, 2770) trotzdem „Zugriff verweigert“. Anna ist nicht in der Gruppe werkstatt. Was hilft, ohne die Unix-Rechte zu öffnen?', richtig: 'force group = werkstatt in der Freigabe', falsch: ['guest ok = yes in der Freigabe', 'create mask = 0777 in der Freigabe'], erklaerung: 'Mit force group arbeitet Samba für alle mit der Gruppe werkstatt, die Unix-Rechte bleiben streng.' },
+  { frage: 'Welche Meldung bekommt max beim Anmelden, nachdem du smbpasswd -d max ausgeführt hast?', richtig: 'NT_STATUS_ACCOUNT_DISABLED', falsch: ['NT_STATUS_LOGON_FAILURE', 'NT_STATUS_BAD_NETWORK_NAME'], erklaerung: 'LOGON_FAILURE heißt falsches Passwort, BAD_NETWORK_NAME eine unbekannte Freigabe.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Heimatverzeichnisse" aufgabe="Ergänze die Freigabe, damit jeder nur sein eigenes Heimatverzeichnis sieht, und trenne danach alle Verbindungen zu daten."
+  code={`[___]
+   browseable = no
+   read only = no
+   valid users = ___
+
+$ sudo smbcontrol smbd ___ daten
+$ sudo ___ -S`}
+  luecken={[
+    { loesungen: ['homes'] },
+    { loesungen: ['%S'] },
+    { loesungen: ['close-share'] },
+    { loesungen: ['smbstatus'] },
+  ]} />
+
+<Terminal id="rechte" titel="Terminal: Wer darf was?" welt={{ freigabe: { freigaben: true } }} aufgaben={[
+  { text: 'Sieh nach, wer gerade mit den Freigaben verbunden ist.', befehl: '^smbstatus', frage: 'Welcher Benutzer arbeitet in daten, und von welcher Adresse? (benutzer adresse)', antwort: ['max 192.168.1.41', 'max, 192.168.1.41', 'max von 192.168.1.41'] },
+  { text: 'Anna (Unix-Konto anna) soll daten mit dem Samba-Passwort <code>buero</code> lesen, aber nichts ändern. lena und max schreiben weiter. An den Unix-Rechten von /srv/daten änderst du nichts.', zustand: 'smb(u=anna/buero):daten=lesen && smb(u=lena/geheim):daten=schreiben && modus:/srv/daten=2770' },
+  { text: 'Gib jedem Benutzer sein Heimatverzeichnis frei, beschreibbar und nur für ihn selbst.', zustand: 'smb(u=lena/geheim):lena=schreiben && smb(u=lena/geheim):max=nein' },
+  { text: 'Nur werkstatt selbst und das Labornetz 192.168.1.0/24 dürfen an die Freigaben. Die Prüfung kommt einmal von max-pc und einmal aus dem Firmennetz (10.20.0.5).', zustand: 'smb(von=10.20.0.5,u=lena/geheim):daten=nein && smb(von=192.168.1.41,u=lena/geheim):daten=schreiben && smb(von=127.0.0.1,u=lena/geheim):daten=schreiben' },
+  { text: 'Sperr das Samba-Konto von max für die Zeit seines Urlaubs, ohne es zu löschen, und trenn seine laufende Verbindung zu daten.', zustand: 'smbuser:max=gesperrt && nicht:samba:verbunden:max' },
+  { text: 'Lass dir alle Samba-Benutzer auflisten.', befehl: '^pdbedit -L', frage: 'Welche Benutzer stehen in der Samba-Datenbank? (durch Leerzeichen getrennt)', antwort: ['lena max anna', 'anna lena max', 'lena, max, anna', 'lena,max,anna'] },
+]} />
+
+<Labor id="labor" titel="Labor: Rechte auf der VM"
+  aufgabe="Gib auf der VM aus Mission 10.1 die Heimatverzeichnisse frei und sieh dir die Verbindung mit smbstatus an. Füge die Ausgabe ein."
+  befehl={"printf '[homes]\\n   browseable = no\\n   read only = no\\n   valid users = %S\\n' | sudo tee -a /etc/samba/smb.conf\nsudo smbcontrol smbd reload-config\nsmbclient //localhost/lena -U lena -c 'ls' | head -3\nsudo smbstatus -S\nsudo pdbedit -L"}
+  muster={["blocks of size", "Service\\s+pid", "lena:"]}
+  erfolg="smbclient öffnet die Freigabe lena, smbstatus und pdbedit zeigen Freigaben und Benutzer." />
+
+<Hinweis titel="Prüfungstipp">
+Rechne mit Fragen, welche Parameter Schreiben erlauben (read only = no, writable = yes, write list) und welcher Platzhalter wofür steht. security = share gibt es seit Samba 4 nicht mehr, ältere Fragen können es trotzdem nennen.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welcher Befehl liest smb.conf in allen laufenden smbd-Prozessen sofort neu?', richtig: 'smbcontrol smbd reload-config', falsch: ['smbstatus --reload', 'testparm -r /etc/samba/smb.conf'], erklaerung: 'Gleich wirkt systemctl reload smbd, das ein SIGHUP schickt.' },
+  { frage: 'Welche Zeile gehört in [homes], damit niemand fremde Heimatverzeichnisse öffnet?', richtig: 'valid users = %S', falsch: ['valid users = %U', 'path = /home/%m'], erklaerung: '%S ist der Name der Freigabe, also der Besitzer. %U wäre immer der Angemeldete selbst und ließe jeden überall hinein.' },
+  { frage: 'Was zeigt pdbedit -L?', richtig: 'Alle Benutzer der Samba-Datenbank mit Name, UID und vollem Namen', falsch: ['Alle Unix-Benutzer aus /etc/passwd', 'Alle Sitzungen, die gerade verbunden sind'], erklaerung: 'Sitzungen zeigt smbstatus, Unix-Benutzer getent passwd.' },
+]} />
