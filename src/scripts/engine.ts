@@ -1,7 +1,7 @@
 // Spiel-Engine: Fortschritt, Erfahrungspunkte, Freischaltung, Export/Import.
 // Alles bleibt im Browser (localStorage). Kein Server, keine Cookies.
 import { KAMPAGNEN, LEVEL, missionenVon, vorherige, type TeilKey } from '../data/kampagne';
-import { planen, STANDARD, type Plan, type PlanEinstellungen } from './planer';
+import { normalisieren, planen, type Plan, type PlanEinstellungen } from './planer';
 
 const KEY = 'linuxtohero:v1';
 
@@ -254,12 +254,16 @@ export function probeSpeichern(p: Zustand['proben'][number]) {
 // ---------- Lernplaner ----------
 export function planEinstellungen(): PlanEinstellungen | undefined {
   const p = laden().plan;
-  return p ? { ...STANDARD, ...p } : undefined;
+  return p ? normalisieren(p) : undefined;
 }
 export function planSetzen(p: PlanEinstellungen | undefined) {
   const z = laden();
   if (p) z.plan = p; else delete z.plan;
   speichern(z);
+}
+/** Geschätzte Minuten je Mission, beim Bauen aus den MDX-Dateien berechnet (Basis.astro, data-dauer). */
+export function missionsDauer(): Record<string, number> {
+  try { return JSON.parse(document.documentElement.dataset.dauer ?? '{}'); } catch { return {}; }
 }
 /** Der aktuelle Plan aus dem gespeicherten Fortschritt, oder undefined ohne Einstellungen. */
 export function aktuellerPlan(): Plan | undefined {
@@ -269,7 +273,7 @@ export function aktuellerPlan(): Plan | undefined {
   const fertig = Object.fromEntries(Object.entries(z.missionen).map(([id, m]) => [id, heute(new Date(m.am))]));
   const proben: Record<string, string[]> = {};
   for (const p of z.proben ?? []) (proben[p.id] ??= []).push(heute(new Date(p.am)));
-  return planen(e, { fertig, proben }, heute());
+  return planen(e, { fertig, proben }, heute(), missionsDauer());
 }
 
 export function zuruecksetzen() {

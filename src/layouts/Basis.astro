@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import { SEITE, url } from '../config';
+import { dauerSchaetzen } from '../scripts/dauer';
 
 interface Props { titel?: string; beschreibung?: string; }
 const { titel, beschreibung = SEITE.untertitel } = Astro.props;
@@ -8,9 +9,12 @@ const voll = titel ? `${titel} – ${SEITE.name}` : `${SEITE.name} – ${SEITE.u
 // Anzahl Karteikarten je Mission (für die Zahl neben "Wiederholen")
 const dateien = import.meta.glob('../missionen/*.mdx', { eager: true }) as Record<string, { frontmatter: any }>;
 const kartenProMission = Object.fromEntries(Object.entries(dateien).map(([p, d]) => [p.split('/').pop()!.replace('.mdx', ''), (d.frontmatter?.karten ?? []).length]).filter(([, n]) => n));
+// Geschätzte Dauer je Mission für den Lernplaner (Schätzung, siehe src/scripts/dauer.ts)
+const quellen = import.meta.glob('../missionen/*.mdx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const dauerProMission = Object.fromEntries(Object.entries(quellen).map(([p, q]) => [p.split('/').pop()!.replace('.mdx', ''), dauerSchaetzen(q)]));
 ---
 <!doctype html>
-<html lang="de" data-karten={JSON.stringify(kartenProMission)}>
+<html lang="de" data-karten={JSON.stringify(kartenProMission)} data-dauer={JSON.stringify(dauerProMission)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
