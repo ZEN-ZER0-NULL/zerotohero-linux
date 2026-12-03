@@ -87,7 +87,7 @@ Geplant bis **März 2027**. Der Lehrplan steht: Kryptografie (331), Rechnersiche
 | **Terminal im Browser** | Ein Simulator, der die Befehle aus den Missionen wie ein echtes System behandelt, inklusive Rechten, Pipes, Fehlermeldungen und Neustart. |
 | **Eigenes Labor** | Aufgaben auf deiner eigenen VM. Ohne Labor geht es mit dem Simulator weiter. |
 | **Wiederholen** | Karteikarten aus jeder Mission kommen nach 1, 3, 7, 14, 30 und 60 Tagen zurück, gemischt über alle Themen. Falsch beantwortete Prüfungsfragen auch. |
-| **Lernplaner** | Prüfungstermine für 101, 102, 201 und 202 eintragen, Lerntage wählen: Der Planer verteilt die offenen Missionen, setzt Wiederholungen der Akte nach dem Abstand zur Prüfung (Cepeda et al. 2008) und exportiert den Plan als `.ics` für Outlook, Apple Kalender, Thunderbird oder Google Kalender. |
+| **Lernplaner** | Lerntage und Minuten pro Lerntag angeben: Der Planer schlägt den frühesten realistischen Termin für 101, 102, 201 und 202 vor oder warnt, wenn ein fester Termin zu knapp ist (Dauer der Missionen geschätzt, siehe `src/scripts/dauer.ts`). Er verteilt die offenen Missionen, setzt Wiederholungen der Akte nach dem Abstand zur Prüfung (Cepeda et al. 2008) und exportiert den Plan als `.ics` für Outlook, Apple Kalender, Thunderbird oder Google Kalender. |
 | **Probeprüfungen** | Zeitlimit wie in echt, gewichtet nach den offiziellen Lernzielen, Auswertung pro Lernziel. |
 | **Bosskämpfe** | Fehlersuche anhand echter Meldungen: Ein System startet nicht, und du findest heraus, warum. |
 | **Lernziel-Karte** | Zeigt pro Prüfung, wie viele der 60 Gewichtungspunkte du schon abgedeckt hast. |

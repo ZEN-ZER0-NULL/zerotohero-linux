@@ -6,6 +6,8 @@
 // daran aber sinkt: etwa 20–40 % bei einer Woche, etwa 5–10 % bei einem Jahr. Der Planer nimmt die Mitte dieser
 // Spannen (30 % und 7,5 %) und interpoliert dazwischen auf einer logarithmischen Zeitachse. Die Interpolation ist
 // eine Vereinfachung, kein Studienergebnis. Die Studie prüfte eine einzige Wiederholung von Faktenwissen.
+//
+// Dauer: Die Minuten je Mission kommen aus src/scripts/dauer.ts und sind Schätzungen, bis Betatests echte Zeiten liefern.
 import { KAMPAGNEN, missionenVon, type Akt, type Mission } from '../data/kampagne';
 
 export type PruefungId = '101' | '102' | '201' | '202';
@@ -20,19 +22,35 @@ export const PRUEFUNGEN: Pruefung[] = [
 ];
 
 export interface PlanEinstellungen {
-  pruefungen: Partial<Record<PruefungId, string>>;   // Datum JJJJ-MM-TT
+  ausgewaehlt: PruefungId[];                         // Prüfungen, die geplant werden
+  pruefungen: Partial<Record<PruefungId, string>>;   // fester Termin JJJJ-MM-TT, fehlt = Planer schlägt vor
   tage: number[];                                    // Lerntage: 0 = Sonntag … 6 = Samstag
+  minuten: number;                                   // Lernzeit pro Lerntag
   uhrzeit: string;                                   // Beginn im Kalender, HH:MM
-  dauer: number;                                     // Länge des Kalendertermins in Minuten
   erledigt: string[];                                // von Hand abgehakte Wiederholungen
 }
 
-export const STANDARD: PlanEinstellungen = { pruefungen: {}, tage: [1, 2, 3, 4, 5], uhrzeit: '18:00', dauer: 60, erledigt: [] };
+export const STANDARD: PlanEinstellungen = { ausgewaehlt: [], pruefungen: {}, tage: [1, 2, 3, 4, 5], minuten: 45, uhrzeit: '18:00', erledigt: [] };
+
+/** Ältere gespeicherte Einstellungen (nur Termine, Kalenderlänge) auf das neue Format bringen. */
+export function normalisieren(e: Partial<PlanEinstellungen> & { dauer?: number }): PlanEinstellungen {
+  const pruefungen = { ...(e.pruefungen ?? {}) };
+  const ausgewaehlt = e.ausgewaehlt ?? (Object.keys(pruefungen) as PruefungId[]);
+  const { dauer, ...rest } = e;
+  return { ...STANDARD, ...rest, pruefungen, ausgewaehlt: PRUEFUNGEN.map((p) => p.id).filter((id) => ausgewaehlt.includes(id)), minuten: e.minuten ?? dauer ?? STANDARD.minuten };
+}
+
+/** Schätzung für die täglichen Karten, wird von der Lernzeit abgezogen. Annahme, nicht gemessen. */
+export const KARTEN_MINUTEN = 10;
 
 export type Art = 'mission' | 'wiederholung' | 'generalprobe' | 'karten' | 'pruefung';
-export interface Aufgabe { art: Art; id: string; titel: string; mission?: string; hinweis?: string; erledigt?: boolean; }
-export interface Tag { datum: string; aufgaben: Aufgabe[]; }
-export interface Abschnitt { pruefungen: PruefungId[]; datum: string; missionen: number; lerntage: number; proLerntag: number; }
+export interface Aufgabe { art: Art; id: string; titel: string; minuten: number; mission?: string; teil?: string; hinweis?: string; }
+export interface Tag { datum: string; aufgaben: Aufgabe[]; minuten: number; }
+export interface Abschnitt {
+  pruefungen: PruefungId[]; datum: string; vorgeschlagen: boolean;
+  missionen: number; minuten: number; lerntage: number;
+  knapp?: { brauchtMinuten: number; fruehestens?: string };
+}
 export interface Plan { tage: Tag[]; abschnitte: Abschnitt[]; hinweise: string[]; fehler?: string; }
 
 /** Eingaben aus dem Fortschritt: fertige Missionen (Tag des Abschlusses) und Tage, an denen Proben liefen. */
@@ -79,121 +97,236 @@ export function probeFuer(teil: string): Mission | undefined {
 const missionsTitel = (m: Mission) => `${m.nr}: ${m.titel}`;
 
 // ---------- Planen ----------
-export function planen(e: PlanEinstellungen, s: Stand, heute: string): Plan {
+// Vorgehen: Die offenen Missionen laufen der Reihe nach in die Lerntage, jeder Tag fasst die Lernzeit minus die
+// Zeit für die Karten. Missionen dürfen sich über mehrere Tage ziehen, Probeprüfungen nicht (Zeitlimit).
+// Ist ein Akt fertig, kommt seine Wiederholung nach dem Abstand aus abstand() auf die Warteliste und hat an ihrem
+// Tag Vorrang vor neuen Missionen. Der letzte Lerntag vor der Prüfung gehört der Generalprobe.
+// Ohne festen Termin sucht der Planer den frühesten Tag, an dem das alles aufgeht.
+
+export const DAUER_STANDARD = 30;
+const MAX_TAGE = 3 * 366;
+
+interface Rahmen {
+  e: PlanEinstellungen; s: Stand; heute: string; dauer: (id: string) => number;
+  gruppe: Pruefung[]; offen: Mission[]; geplantAm: Map<string, string>;
+}
+interface Ergebnis { eintraege: { datum: string; a: Aufgabe }[]; geht: boolean; geplantAm: Map<string, string>; lerntage: number; }
+
+function lerntageZwischen(ab: string, bis: string, wochentage: Set<number>, sperren: Set<string>): string[] {
+  const l: string[] = [];
+  for (let d = ab; d < bis; d = plus(d, 1)) if (wochentage.has(wochentag(d)) && !sperren.has(d)) l.push(d);
+  return l;
+}
+
+function simulieren(r: Rahmen, lerntage: string[], datum: string, kap: number, zwingen = false): Ergebnis {
+  const { e, s, heute, dauer, gruppe } = r;
+  const geplantAm = new Map(r.geplantAm);
+  const eintraege: Ergebnis['eintraege'] = [];
+  const add = (datum: string, a: Aufgabe) => eintraege.push({ datum, a });
+  const schluss = lerntage.length >= 2 ? lerntage[lerntage.length - 1] : undefined;
+  const missionsTage = schluss ? lerntage.slice(0, -1) : lerntage;
+  const queue = r.offen.map((m) => ({ m, rest: dauer(m.id) }));
+  const akte = gruppe.flatMap((p) => p.akte.map((teil) => ({ teil, gp: p.generalprobe })));
+
+  // Warteliste der Wiederholungen
+  const warte: { teil: string; gp: string; ziel: string; fertigAm: string }[] = [];
+  const pruefeAkt = (teil: string, gp: string) => {
+    const akt = aktVon(teil);
+    if (!probeFuer(teil)) return;
+    const tage = akt.missionen.filter((m) => m.bereit).map((m) => geplantAm.get(m.id));
+    if (tage.some((x) => !x)) return;
+    const fertigAm = tage.sort().at(-1)!;
+    if (e.erledigt.includes(`wh:${teil}`) || (s.proben[probeFuer(teil)!.id] ?? []).some((x) => x > fertigAm && x < datum)) return;
+    let ziel = plus(fertigAm, abstand(differenz(fertigAm, datum)));
+    if (ziel < heute) ziel = heute;
+    if (schluss && ziel >= schluss) return;   // zu knapp vor der Prüfung: die Generalprobe übernimmt
+    warte.push({ teil, gp, ziel, fertigAm });
+  };
+  for (const a of akte) pruefeAkt(a.teil, a.gp);
+
+  for (const d of missionsTage) {
+    let frei = kap;
+    // fällige Wiederholungen zuerst
+    for (const w of [...warte].sort((a, b) => a.ziel.localeCompare(b.ziel))) {
+      if (w.ziel > d) continue;
+      const akt = aktVon(w.teil); const probe = probeFuer(w.teil)!;
+      const probeAm = geplantAm.get(probe.id);
+      const mitProbe = probe.id !== w.gp && !!probeAm && probeAm < d;
+      const mittel = mitProbe ? probe : akt.missionen.find((m) => m.boss && m.bereit);
+      warte.splice(warte.indexOf(w), 1);
+      if (!mittel) continue;
+      const min = dauer(mittel.id);
+      if (min > frei && frei < kap) { warte.push(w); continue; }   // Tag schon angebrochen: morgen
+      frei -= min;
+      add(d, { art: 'wiederholung', id: `wh:${w.teil}`, titel: `Akt ${akt.nr} wiederholen (${akt.teilName})`, mission: mittel.id, minuten: min,
+        hinweis: `${mittel.nr} „${mittel.titel}“ noch einmal${mitProbe ? ', danach die schwachen Lernziele in den Missionen nachlesen' : ', dazu die Merksätze der Missionen aus dem Gedächtnis aufsagen'}. Abstand ${differenz(w.fertigAm, d)} Tage nach dem Abschluss, ${differenz(w.fertigAm, datum)} Tage vor der Prüfung.` });
+    }
+    // neue Missionen
+    while (queue.length) {
+      const q = queue[0];
+      let t: number;
+      if (q.m.probe) {
+        if (q.rest > frei && frei < kap) break;
+        t = q.rest;
+      } else {
+        // passt sie ganz (bis auf 5 Minuten), dann ganz. Sonst nur anfangen, wenn noch 15 Minuten frei sind.
+        if (q.rest <= frei + 5) t = q.rest;
+        else if (frei >= 15) t = frei;
+        else break;
+      }
+      add(d, { art: 'mission', id: q.m.id, titel: missionsTitel(q.m), mission: q.m.id, minuten: t });
+      q.rest -= t; frei -= t;
+      if (q.rest > 0) break;
+      queue.shift();
+      geplantAm.set(q.m.id, d);
+      const a = akte.find((x) => q.m.id.startsWith(x.teil + '-'));
+      if (a) pruefeAkt(a.teil, a.gp);
+    }
+  }
+  // Notfall bei festem, zu knappem Termin: Rest auf den letzten Missionstag
+  if (zwingen && queue.length && missionsTage.length) {
+    const d = missionsTage[missionsTage.length - 1];
+    for (const q of queue) { add(d, { art: 'mission', id: q.m.id, titel: missionsTitel(q.m), mission: q.m.id, minuten: q.rest }); geplantAm.set(q.m.id, d); }
+  }
+  const geht = queue.length === 0 && lerntage.length >= (r.offen.length ? 2 : 1);
+
+  // Generalprobe am letzten Lerntag noch einmal
+  const letzter = schluss ?? lerntage[lerntage.length - 1];
+  if (letzter) for (const p of gruppe) {
+    const id = `gp:${p.id}`;
+    const laeufe = (s.proben[p.generalprobe] ?? []).filter((x) => x < datum);
+    const schon = e.erledigt.includes(id) || (laeufe.length >= 2 && laeufe.some((x) => x >= plus(datum, -14)));
+    const erstesMal = geplantAm.get(p.generalprobe);
+    if (erstesMal && erstesMal < letzter && !schon) {
+      add(letzter, { art: 'generalprobe', id, titel: `Generalprobe ${p.id} noch einmal`, mission: p.generalprobe, minuten: dauer(p.generalprobe),
+        hinweis: 'Unter Prüfungsbedingungen: ohne Spickzettel, mit Zeitlimit. Danach nur noch fällige Karten, kein neuer Stoff.' });
+    }
+  }
+  return { eintraege, geht, geplantAm, lerntage: missionsTage.length };
+}
+
+export function planen(e: PlanEinstellungen, s: Stand, heute: string, dauerTabelle: Record<string, number> = {}): Plan {
   const hinweise: string[] = [];
-  const termine = PRUEFUNGEN.filter((p) => gueltig(e.pruefungen[p.id])).map((p) => ({ p, datum: e.pruefungen[p.id]! }));
-  if (!termine.length) return { tage: [], abschnitte: [], hinweise, fehler: 'Trag mindestens ein Prüfungsdatum ein.' };
-  for (const t of termine.filter((t) => t.datum <= heute)) hinweise.push(`${t.p.name}: Das Datum ${datumLang(t.datum)} liegt nicht in der Zukunft und wird nicht geplant.`);
-  const kommend = termine.filter((t) => t.datum > heute);
-  if (!kommend.length) return { tage: [], abschnitte: [], hinweise, fehler: 'Alle eingetragenen Prüfungen liegen heute oder in der Vergangenheit.' };
-  const lernWochentage = new Set(e.tage);
-  if (!lernWochentage.size) return { tage: [], abschnitte: [], hinweise, fehler: 'Wähl mindestens einen Lerntag pro Woche.' };
-  const letzte = kommend.map((t) => t.datum).sort().at(-1)!;
-  if (differenz(heute, letzte) > 3 * 366) return { tage: [], abschnitte: [], hinweise, fehler: 'Der Planer rechnet höchstens drei Jahre im Voraus.' };
+  const dauer = (id: string) => dauerTabelle[id] ?? DAUER_STANDARD;
+  const auswahl = PRUEFUNGEN.filter((p) => e.ausgewaehlt.includes(p.id));
+  if (!auswahl.length) return { tage: [], abschnitte: [], hinweise, fehler: 'Wähl mindestens eine Prüfung aus.' };
+  const wochentage = new Set(e.tage);
+  if (!wochentage.size) return { tage: [], abschnitte: [], hinweise, fehler: 'Wähl mindestens einen Lerntag pro Woche.' };
+  const minuten = Math.min(Math.max(Math.round(e.minuten) || STANDARD.minuten, 15), 600);
+  const kap = Math.max(10, minuten - KARTEN_MINUTEN);
 
-  const tage = new Map<string, Aufgabe[]>();
-  const add = (d: string, a: Aufgabe) => { if (!tage.has(d)) tage.set(d, []); tage.get(d)!.push(a); };
-  const istLerntag = (d: string) => lernWochentage.has(wochentag(d));
-  const zugeteilt = new Set<string>();
-  const geplantAm = new Map<string, string>();   // Mission -> Tag (geplant oder erledigt)
-  for (const [id, d] of Object.entries(s.fertig)) geplantAm.set(id, d);
+  // Gruppen in Kursreihenfolge, gleiche feste Termine zusammen
+  const gruppen: { pruefungen: Pruefung[]; fest?: string }[] = [];
+  for (const p of auswahl) {
+    const fest = e.pruefungen[p.id] || undefined;
+    if (fest && !gueltig(fest)) { hinweise.push(`${p.name}: Das Datum ist ungültig.`); continue; }
+    if (fest && fest <= heute) { hinweise.push(`${p.name}: Der Termin ${datumLang(fest)} liegt nicht in der Zukunft und wird nicht geplant.`); continue; }
+    const vorher = gruppen[gruppen.length - 1];
+    if (fest && vorher?.fest === fest) { vorher.pruefungen.push(p); continue; }
+    gruppen.push({ pruefungen: [p], fest });
+  }
+  if (!gruppen.length) return { tage: [], abschnitte: [], hinweise, fehler: 'Für keine der gewählten Prüfungen lässt sich planen.' };
+
+  const alle: { datum: string; a: Aufgabe }[] = [];
   const abschnitte: Abschnitt[] = [];
-
-  const daten = [...new Set(kommend.map((t) => t.datum))].sort();
+  const geplantAm = new Map(Object.entries(s.fertig));
+  const zugeteilt = new Set<string>();
+  const festeTage = new Set(gruppen.map((g) => g.fest).filter(Boolean) as string[]);
   let ab = heute;
-  for (const datum of daten) {
-    const gruppe = kommend.filter((t) => t.datum === datum).map((t) => t.p);
-    const pruefTage = new Set(daten);
-    const lerntage: string[] = [];
-    for (let d = ab; d < datum; d = plus(d, 1)) if (istLerntag(d) && !pruefTage.has(d)) lerntage.push(d);
+  let letzterTermin = '';
 
-    // Offene Missionen bis einschließlich Generalprobe, in Kampagnenreihenfolge (die Missionen bauen aufeinander auf)
+  for (const g of gruppen) {
+    const gruppe = g.pruefungen;
+    const namen = gruppe.map((p) => p.id).join(' und ');
+    if (g.fest && letzterTermin && g.fest <= letzterTermin) {
+      hinweise.push(`Der Termin für ${namen} liegt vor oder an dem Termin der Prüfung davor. Der Planer plant in der Reihenfolge des Kurses. Lass das Datum frei oder trag die Termine in dieser Reihenfolge ein.`);
+      continue;
+    }
+    // Offene Missionen bis einschließlich Generalprobe, in Kampagnenreihenfolge
     const offen: Mission[] = [];
     for (const k of KAMPAGNEN) {
       const ende = gruppe.filter((p) => p.kampagne === k.id).map((p) => missionenVon(k).findIndex((m) => m.id === p.generalprobe));
       if (!ende.length) continue;
-      const bis = Math.max(...ende);
-      for (const m of missionenVon(k).slice(0, bis + 1)) if (m.bereit && !s.fertig[m.id] && !zugeteilt.has(m.id)) offen.push(m);
+      for (const m of missionenVon(k).slice(0, Math.max(...ende) + 1)) if (m.bereit && !s.fertig[m.id] && !zugeteilt.has(m.id)) offen.push(m);
     }
     const fremde = offen.filter((m) => !gruppe.some((p) => p.akte.some((a) => m.id.startsWith(a + '-'))));
     if (fremde.length) {
-      const namen = [...new Set(fremde.map((m) => PRUEFUNGEN.find((p) => p.akte.some((a) => m.id.startsWith(a + '-')))!.id))];
-      hinweise.push(`Vor ${gruppe.map((p) => p.id).join(' und ')} stehen ${fremde.length} offene Missionen aus dem Stoff von ${namen.join(' und ')} im Plan, weil die Missionen einer Kampagne aufeinander aufbauen. Wer den Stoff schon kann, überspringt sie mit einem Sprung-Code.`);
+      const herkunft = [...new Set(fremde.map((m) => PRUEFUNGEN.find((p) => p.akte.some((a) => m.id.startsWith(a + '-')))!.id))];
+      hinweise.push(`Vor ${namen} stehen ${fremde.length} offene Missionen aus dem Stoff von ${herkunft.join(' und ')} im Plan, weil die Missionen einer Kampagne aufeinander aufbauen. Wer den Stoff schon kann, überspringt sie mit einem Sprung-Code.`);
     }
+    const r: Rahmen = { e, s, heute, dauer, gruppe, offen, geplantAm };
+    const summe = offen.reduce((n, m) => n + dauer(m.id), 0);
+    const sperren = new Set([...festeTage].filter((d) => d !== g.fest));
 
-    if (!lerntage.length) {
-      hinweise.push(`Bis ${datumLang(datum)} bleibt kein Lerntag. Wähl mehr Lerntage oder ein späteres Datum.`);
-      for (const p of gruppe) add(datum, { art: 'pruefung', id: `pr:${p.id}`, titel: p.name });
-      ab = plus(datum, 1);
-      continue;
-    }
-    // Der letzte Lerntag bleibt für die Generalprobe frei, wenn es mehr als einen gibt.
-    const missionsTage = lerntage.length > 1 ? lerntage.slice(0, -1) : lerntage;
-    const n = missionsTage.length;
-    offen.forEach((m, i) => {
-      // gleichmäßig: Mission i an Tag floor(i·n/k), bei weniger Missionen als Tagen entstehen Lücken
-      const d = missionsTage[Math.floor((i * n) / offen.length)];
-      add(d, { art: 'mission', id: m.id, titel: missionsTitel(m), mission: m.id });
-      zugeteilt.add(m.id); geplantAm.set(m.id, d);
-    });
-    abschnitte.push({ pruefungen: gruppe.map((p) => p.id), datum, missionen: offen.length, lerntage: n, proLerntag: Math.round((offen.length / n) * 10) / 10 });
+    /** Frühester Termin, an dem der Plan mit dieser Lernzeit aufgeht. */
+    const fruehester = (k: number): { datum: string; erg: Ergebnis } | undefined => {
+      // Schätzung als Startpunkt, dann tageweise weiter
+      const proWoche = Math.max(1, wochentage.size) * k;
+      let d = plus(ab, Math.max(1, Math.floor(((summe / proWoche) * 7) * 0.9)));
+      for (let i = 0; i < MAX_TAGE && differenz(heute, d) <= MAX_TAGE; i++, d = plus(d, 1)) {
+        const lt = lerntageZwischen(ab, d, wochentage, sperren);
+        if (lt.length < (offen.length ? 2 : 1)) continue;
+        const erg = simulieren(r, lt, d, k);
+        if (erg.geht) return { datum: d, erg };
+      }
+      return undefined;
+    };
 
-    // Wiederholung jedes Akts mit Lernzielen
-    const naechsterLerntag = (d: string) => lerntage.find((x) => x >= d);
-    for (const p of gruppe) {
-      for (const teil of p.akte) {
-        const akt = aktVon(teil);
-        const probe = probeFuer(teil);
-        if (!probe) continue;
-        const ende = akt.missionen.filter((m) => m.bereit).map((m) => geplantAm.get(m.id));
-        if (ende.some((x) => !x)) continue;
-        const fertigAm = ende.sort().at(-1)!;
-        const id = `wh:${teil}`;
-        const R = differenz(fertigAm, datum);
-        let ziel = plus(fertigAm, abstand(R));
-        if (ziel < heute) ziel = heute;
-        const d = naechsterLerntag(ziel) ?? lerntage.at(-1)!;
-        if (d <= fertigAm) continue;   // Akt endet zu knapp vor der Prüfung: die Generalprobe übernimmt
-        // Mit der Probe wiederholen, wenn sie schon einmal dran war. Sonst (oder wenn es die Generalprobe ist,
-        // die am Ende ohnehin noch einmal kommt) mit dem Bosskampf des Akts.
-        const probeAm = geplantAm.get(probe.id);
-        const boss = akt.missionen.find((m) => m.boss && m.bereit);
-        const mitProbe = probe.id !== p.generalprobe && !!probeAm && probeAm < d;
-        const mittel = mitProbe ? probe : boss;
-        if (!mittel) continue;
-        const erledigt = e.erledigt.includes(id) || (s.proben[probe.id] ?? []).some((x) => x > fertigAm && x < datum);
-        if (erledigt) continue;
-        add(d, { art: 'wiederholung', id, titel: `Akt ${akt.nr} wiederholen (${akt.teilName})`, mission: mittel.id,
-          hinweis: `${mittel.nr} „${mittel.titel}“ noch einmal${mitProbe ? ', danach die schwachen Lernziele in den Missionen nachlesen' : ', dazu die Merksätze der Missionen aus dem Gedächtnis aufsagen'}. Abstand ${differenz(fertigAm, d)} Tage nach dem Abschluss, ${R} Tage vor der Prüfung.` });
+    let datum: string; let erg: Ergebnis; let knapp: Abschnitt['knapp'];
+    if (g.fest) {
+      datum = g.fest;
+      const lt = lerntageZwischen(ab, datum, wochentage, sperren);
+      erg = simulieren(r, lt, datum, kap);
+      if (!erg.geht) {
+        let braucht: number | undefined;
+        for (let m = minuten + 5; m <= 600; m += 5) { if (simulieren(r, lt, datum, m - KARTEN_MINUTEN).geht) { braucht = m; break; } }
+        knapp = { brauchtMinuten: braucht ?? 600, fruehestens: fruehester(kap)?.datum };
+        erg = simulieren(r, lt, datum, (braucht ?? 600) - KARTEN_MINUTEN, true);
+        if (!lt.length) hinweise.push(`Bis ${datumLang(datum)} bleibt kein Lerntag.`);
       }
-      // Generalprobe am letzten Lerntag noch einmal, wenn sie vorher schon dran war
-      const gp = p.generalprobe;
-      const letzter = lerntage.at(-1)!;
-      const erstesMal = geplantAm.get(gp);
-      const id = `gp:${p.id}`;
-      const laeufe = (s.proben[gp] ?? []).filter((x) => x < datum);
-      const schon = e.erledigt.includes(id) || (laeufe.length >= 2 && laeufe.some((x) => x >= plus(datum, -14)));
-      if (erstesMal && erstesMal < letzter && !schon) {
-        add(letzter, { art: 'generalprobe', id, titel: `Generalprobe ${p.id} noch einmal`, mission: gp, hinweis: `Unter Prüfungsbedingungen: ohne Spickzettel, mit Zeitlimit. Danach nur noch fällige Karten, kein neuer Stoff.` });
-      }
-      add(datum, { art: 'pruefung', id: `pr:${p.id}`, titel: p.name });
+    } else {
+      const f = fruehester(kap);
+      if (!f) { hinweise.push(`Für ${namen} findet der Planer innerhalb von drei Jahren keinen Termin. Nimm mehr Lerntage oder mehr Zeit pro Lerntag.`); break; }
+      datum = f.datum; erg = f.erg;
     }
+    for (const [id, d] of erg.geplantAm) geplantAm.set(id, d);
+    for (const m of offen) zugeteilt.add(m.id);
+    alle.push(...erg.eintraege);
+    for (const p of gruppe) alle.push({ datum, a: { art: 'pruefung', id: `pr:${p.id}`, titel: p.name, minuten: 0 } });
+    abschnitte.push({ pruefungen: gruppe.map((p) => p.id), datum, vorgeschlagen: !g.fest, missionen: offen.length, minuten: summe, lerntage: erg.lerntage, knapp });
+    festeTage.add(datum);
     ab = plus(datum, 1);
+    letzterTermin = datum;
   }
 
-  // Jeden Lerntag bis zur letzten Prüfung: fällige Karten
-  for (let d = heute; d < letzte; d = plus(d, 1)) if (istLerntag(d) && !daten.includes(d)) add(d, { art: 'karten', id: 'karten', titel: 'Fällige Karten wiederholen' });
+  const langeProbe = alle.filter((x) => (x.a.art === 'generalprobe' || (x.a.art === 'mission' && /-probe$/.test(x.a.id))) && x.a.minuten > minuten).map((x) => x.a.minuten);
+  if (langeProbe.length) hinweise.push(`Probeprüfungen lassen sich nicht teilen. Die längsten brauchen etwa ${Math.max(...langeProbe)} Minuten am Stück, mehr als deine ${minuten} Minuten. Nimm dir an diesen Tagen mehr Zeit.`);
 
-  // Doppelte Proben am selben Tag zusammenfassen (Wiederholung eines Akts und Generalprobe = dieselbe Probe)
+  // Teile einer Mission über mehrere Tage nummerieren
+  const teile = new Map<string, number>();
+  for (const x of alle) if (x.a.art === 'mission') teile.set(x.a.id, (teile.get(x.a.id) ?? 0) + 1);
+  const zaehler = new Map<string, number>();
+  for (const x of alle) if (x.a.art === 'mission' && teile.get(x.a.id)! > 1) {
+    const k = (zaehler.get(x.a.id) ?? 0) + 1; zaehler.set(x.a.id, k);
+    x.a = { ...x.a, teil: `Teil ${k} von ${teile.get(x.a.id)}` };
+  }
+
+  // Karten an jedem Lerntag bis zur letzten Prüfung
+  const letzte = abschnitte.map((a) => a.datum).sort().at(-1);
+  const pruefTage = new Set(abschnitte.map((a) => a.datum));
+  if (letzte) for (let d = heute; d < letzte; d = plus(d, 1)) if (wochentage.has(wochentag(d)) && !pruefTage.has(d)) alle.push({ datum: d, a: { art: 'karten', id: 'karten', titel: 'Fällige Karten wiederholen', minuten: KARTEN_MINUTEN } });
+
+  const tage = new Map<string, Aufgabe[]>();
+  for (const x of alle) { if (!tage.has(x.datum)) tage.set(x.datum, []); tage.get(x.datum)!.push(x.a); }
+  const reihenfolge: Art[] = ['pruefung', 'wiederholung', 'mission', 'generalprobe', 'karten'];
   const liste: Tag[] = [...tage.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([datum, aufgaben]) => {
     const gp = new Set(aufgaben.filter((a) => a.art === 'generalprobe').map((a) => a.mission));
-    const reihenfolge: Art[] = ['pruefung', 'wiederholung', 'mission', 'generalprobe', 'karten'];
     const gesehen = new Set<string>();
-    const ohneDoppel = aufgaben.filter((a) => !(a.art === 'wiederholung' && gp.has(a.mission))).filter((a) => {
-      const k = a.art === 'wiederholung' ? `p:${a.mission}` : a.id;
+    const rein = aufgaben.filter((a) => !(a.art === 'wiederholung' && gp.has(a.mission))).filter((a) => {
+      const k = a.art === 'wiederholung' ? `p:${a.mission}` : a.art === 'mission' ? `${a.id}:${a.teil ?? ''}` : a.id;
       if (gesehen.has(k)) return false; gesehen.add(k); return true;
-    });
-    return { datum, aufgaben: ohneDoppel.sort((a, b) => reihenfolge.indexOf(a.art) - reihenfolge.indexOf(b.art)) };
+    }).sort((a, b) => reihenfolge.indexOf(a.art) - reihenfolge.indexOf(b.art));
+    return { datum, aufgaben: rein, minuten: rein.reduce((n, a) => n + a.minuten, 0) };
   });
   return { tage: liste, abschnitte, hinweise };
 }
@@ -214,7 +347,8 @@ export function kurzfassung(t: Tag): string {
   if (n) teile.push(n === 1 ? '1 Mission' : `${n} Missionen`);
   for (const a of t.aufgaben) if (a.art === 'wiederholung' || a.art === 'generalprobe') teile.push(a.titel);
   if (!teile.length && t.aufgaben.some((a) => a.art === 'karten')) teile.push('fällige Karten');
-  return teile.join(', ');
+  const lernen = t.aufgaben.some((a) => a.art !== 'pruefung');
+  return teile.join(', ') + (lernen && t.minuten ? ` (etwa ${t.minuten} Min.)` : '');
 }
 
 // ---------- Kalender (iCalendar, RFC 5545) ----------
@@ -238,7 +372,6 @@ const kompakt = (d: string) => d.replace(/-/g, '');
 export function kalender(plan: Plan, e: PlanEinstellungen, basis: string, jetzt = new Date()): string {
   const z: string[] = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//0 to Hero Linux//Lernplaner//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Linux-Lernplan'];
   const [hh, mm] = (/^\d{2}:\d{2}$/.test(e.uhrzeit) ? e.uhrzeit : '18:00').split(':').map(Number);
-  const dauer = Math.min(Math.max(Math.round(e.dauer) || 60, 5), 600);
   const zeit = (d: string, min: number) => {
     const t = new Date(ms(d) + min * 60000);
     return `${tag(t.getTime()).replace(/-/g, '')}T${String(t.getUTCHours()).padStart(2, '0')}${String(t.getUTCMinutes()).padStart(2, '0')}00`;
@@ -255,10 +388,11 @@ export function kalender(plan: Plan, e: PlanEinstellungen, basis: string, jetzt 
     const lernen = t.aufgaben.filter((a) => a.art !== 'pruefung');
     if (!lernen.length) continue;
     const zeilen = lernen.map((a) => {
-      if (a.art === 'karten') return `• Fällige Karten wiederholen: ${link()}`;
-      return `• ${a.art === 'mission' ? 'Mission ' : ''}${a.titel}: ${link(a.mission)}${a.hinweis ? `\n  ${a.hinweis}` : ''}`;
+      if (a.art === 'karten') return `• Fällige Karten wiederholen, etwa ${a.minuten} Min.: ${link()}`;
+      return `• ${a.art === 'mission' ? 'Mission ' : ''}${a.titel}${a.teil ? ` (${a.teil})` : ''}, etwa ${a.minuten} Min.: ${link(a.mission)}${a.hinweis ? `\n  ${a.hinweis}` : ''}`;
     });
-    zeilen.push('', `Ganzer Plan: ${basis}planer`, 'Der Plan rechnet bei jedem Besuch neu. Nach größeren Änderungen den Kalender neu herunterladen.');
+    zeilen.push('', `Ganzer Plan: ${basis}planer`, 'Die Minuten sind Schätzungen. Der Plan rechnet bei jedem Besuch neu, nach größeren Änderungen den Kalender neu herunterladen.');
+    const dauer = Math.max(15, lernen.reduce((n, a) => n + a.minuten, 0));
     const k = kurzfassung(t);
     z.push('BEGIN:VEVENT', `UID:${t.datum}-lernen@zerotohero-linux`, `DTSTAMP:${stempel(jetzt)}`,
       `DTSTART:${zeit(t.datum, hh * 60 + mm)}`, `DTEND:${zeit(t.datum, hh * 60 + mm + dauer)}`,

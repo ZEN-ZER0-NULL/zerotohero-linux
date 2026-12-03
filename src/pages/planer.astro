@@ -14,32 +14,29 @@ const wochentage = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'F
 <Basis titel="Lernplaner" beschreibung="Prüfungstermin eintragen, die offenen Missionen bis dahin verteilen und den Plan in den eigenen Kalender übernehmen.">
   <section class="huelle text seite" data-pl>
     <h1>Lernplaner</h1>
-    <p>Trag ein, wann du welche Prüfung schreiben willst und an welchen Tagen du lernen kannst. Der Planer verteilt die Missionen, die dir noch fehlen, setzt Wiederholungen für jeden Akt und legt die Generalprobe kurz vor den Termin. Den Plan nimmst du als Kalenderdatei mit, dann erinnert dich dein eigener Kalender.</p>
+    <p>Sag dem Planer, welche Prüfungen du schreiben willst, an welchen Tagen und wie lange du lernen kannst. Er rechnet aus, wann du frühestens so weit bist, verteilt die Missionen, die dir noch fehlen, setzt Wiederholungen für jeden Akt und legt die Generalprobe kurz vor den Termin. Hast du schon einen Termin, sagt er dir, ob die Zeit reicht. Den Plan nimmst du als Kalenderdatei mit, dann erinnert dich dein eigener Kalender.</p>
 
     <form class="pl-form" data-pl-form>
       <fieldset>
-        <legend>Prüfungstermine</legend>
-        <p class="leise klein">Nur die Prüfungen eintragen, die du planst. Ein Datum lässt sich jederzeit ändern oder löschen.</p>
-        {PRUEFUNGEN.map((p) => (
-          <div class="pl-pruefung">
-            <label for={`pl-${p.id}`}><b>{p.name}</b><span class="leise klein">{akteText(p.akte)}</span></label>
-            <input type="date" id={`pl-${p.id}`} data-pl-pruefung={p.id} />
-          </div>
-        ))}
-      </fieldset>
-      <fieldset>
-        <legend>Lerntage pro Woche</legend>
-        <div class="pl-tage">
+        <legend>Deine Lernzeit</legend>
+        <div class="pl-tage" role="group" aria-label="Lerntage pro Woche">
           {wochentage.map(([w, n]) => <label><input type="checkbox" data-pl-tag={w} /> {n}</label>)}
         </div>
+        <div class="pl-zeit">
+          <label>Pro Lerntag <select data-pl-minuten>{[20, 30, 45, 60, 90, 120, 180].map((m) => <option value={m}>{m < 60 ? `${m} Minuten` : m === 60 ? '1 Stunde' : `${String(m / 60).replace('.', ',')} Stunden`}</option>)}</select></label>
+          <label>Beginn im Kalender <input type="time" data-pl-uhrzeit value="18:00" /></label>
+        </div>
+        <p class="leise klein">Für die beste Lernzeit pro Tag gibt es keinen belegten Richtwert. Wähl, was in deinen Alltag dauerhaft passt, lieber etwas weniger und dafür regelmäßig.</p>
       </fieldset>
       <fieldset>
-        <legend>Termin im Kalender</legend>
-        <div class="pl-zeit">
-          <label>Beginn <input type="time" data-pl-uhrzeit value="18:00" /></label>
-          <label>Länge <select data-pl-dauer><option value="30">30 Minuten</option><option value="45">45 Minuten</option><option value="60" selected>1 Stunde</option><option value="90">1,5 Stunden</option><option value="120">2 Stunden</option></select></label>
-        </div>
-        <p class="leise klein">Die Länge legt nur fest, wie viel Platz der Termin in deinem Kalender belegt. Für eine bestimmte Lernzeit pro Tag gibt es keinen belegten Richtwert, wähl, was in deinen Alltag passt.</p>
+        <legend>Prüfungen</legend>
+        <p class="leise klein">Hak an, was du planst. Ohne Datum schlägt der Planer den frühesten Termin vor. Mit Datum prüft er, ob die Zeit reicht.</p>
+        {PRUEFUNGEN.map((p) => (
+          <div class="pl-pruefung">
+            <label class="pl-wahl"><input type="checkbox" data-pl-wahl={p.id} /> <span><b>{p.name}</b><span class="leise klein">{akteText(p.akte)}</span></span></label>
+            <label class="pl-fest">Fester Termin <input type="date" data-pl-pruefung={p.id} /></label>
+          </div>
+        ))}
       </fieldset>
     </form>
 
@@ -60,7 +57,7 @@ const wochentage = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'F
         <summary>Ganzen Plan zeigen</summary>
         <ol class="pl-tagliste" data-pl-alle></ol>
       </details>
-      <p class="leise klein">Der Plan rechnet bei jedem Besuch neu: Was du geschafft hast, fällt heraus, Rückstände verteilen sich auf die verbleibenden Tage. Wiederholungen mit einer Probeprüfung hakt der Planer selbst ab, sobald du die Probe noch einmal machst. Bosskämpfe hakst du von Hand ab.</p>
+      <p class="leise klein">Die Minuten sind Schätzungen (siehe unten). Der Plan rechnet bei jedem Besuch neu: Was du geschafft hast, fällt heraus, Rückstände verteilen sich auf die verbleibenden Tage. Wiederholungen mit einer Probeprüfung hakt der Planer selbst ab, sobald du die Probe noch einmal machst. Bosskämpfe hakst du von Hand ab.</p>
     </div>
 
     <details class="warum">
@@ -73,7 +70,7 @@ const wochentage = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'F
         <li><strong>Google Kalender:</strong> Im Browser unter <em>Einstellungen → Importieren und exportieren</em> die Datei wählen und den Zielkalender angeben. Danach erscheinen die Termine auch in der App auf dem Handy.</li>
         <li><strong>iPhone und iPad:</strong> Die Datei in der App „Dateien“ oder als Mail-Anhang antippen, dann „Alle hinzufügen“.</li>
       </ul>
-      <p>Jeder Lerntag ist ein Termin mit Erinnerung 15 Minuten vorher, die Prüfung ein ganztägiger Termin mit Erinnerung am Vorabend. In der Beschreibung stehen die Links zu den Missionen. Manche Kalender, etwa Google Kalender, übernehmen Erinnerungen aus importierten Dateien nicht. Dort stellst du für den Kalender eine Standard-Erinnerung ein.</p>
+      <p>Jeder Lerntag ist ein Termin mit Erinnerung 15 Minuten vorher und so lang wie das geplante Pensum, die Prüfung ein ganztägiger Termin mit Erinnerung am Vorabend. In der Beschreibung stehen die Links zu den Missionen. Manche Kalender, etwa Google Kalender, übernehmen Erinnerungen aus importierten Dateien nicht. Dort stellst du für den Kalender eine Standard-Erinnerung ein.</p>
       <p>Eine Benachrichtigung direkt von dieser Seite gibt es nicht: Ohne Server und ohne Konto kann sie dich nicht zuverlässig erreichen, wenn der Browser geschlossen ist. Dein Kalender kann das.</p>
     </details>
 
@@ -82,8 +79,9 @@ const wochentage = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'F
       <p><strong>Wiederholen nach Abstand zur Prüfung.</strong> Cepeda und Kollegen ließen über 1350 Menschen Fakten lernen, nach einer Pause von bis zu dreieinhalb Monaten einmal wiederholen und bis zu einem Jahr später testen. Der beste Abstand bis zur Wiederholung wuchs mit der Zeit bis zum Test, sein Anteil daran sank: etwa 20 bis 40 Prozent bei einer Woche, etwa 5 bis 10 Prozent bei einem Jahr. Jenseits des besten Abstands sank das Ergebnis nur allmählich (Cepeda et al., 2008).</p>
       <p>Der Planer nimmt die Mitte dieser Spannen (30 Prozent bei einer Woche, 7,5 Prozent bei einem Jahr) und rechnet dazwischen gleitend. Beispiel: Ein Akt endet 60 Tage vor der Prüfung, dann kommt seine Wiederholung nach etwa 10 Tagen. Diese Zwischenwerte sind eine Vereinfachung, kein Messergebnis.</p>
       <p><strong>Was die Studie nicht zeigt.</strong> Sie prüfte Faktenwissen und genau eine Wiederholung, keine praktischen Fertigkeiten wie das Arbeiten im Terminal und keine Prüfung mit 60 Fragen. Dass der Abstand auch hier am besten passt, ist plausibel, aber nicht nachgewiesen. Für die täglichen Karten unter <a href={url('wiederholen')}>Wiederholen</a> gelten weiter die festen Abstände des Karteisystems.</p>
-      <p><strong>Wie viel pro Tag?</strong> Der Planer teilt die offenen Missionen gleichmäßig auf deine Lerntage auf. Die Zahl pro Lerntag ist reine Rechnung und ein Vorschlag. Wie lange eine Mission dauert, hängt von dir ab. Schau nach den ersten Missionen, ob der Plan in deinen Alltag passt, und schieb sonst das Datum oder nimm Lerntage dazu. Eine wissenschaftlich begründete Tagesdosis gibt es dafür nicht.</p>
-      <p class="leise klein">Cepeda, N. J., Vul, E., Rohrer, D., Wixted, J. T. &amp; Pashler, H. (2008). Spacing effects in learning: A temporal ridgeline of optimal retention. <em>Psychological Science, 19</em>(11), 1095–1102. <a href="https://doi.org/10.1111/j.1467-9280.2008.02209.x">doi:10.1111/j.1467-9280.2008.02209.x</a>. Weitere Quellen auf der Seite <a href={url('ueber#forschung')}>Über</a>.</p>
+      <p><strong>Wie lange dauert eine Mission?</strong> Gemessen ist das noch nicht, die Zeiten sind Schätzungen aus dem Umfang jeder Mission: Lesezeit für den Text plus feste Minuten pro Frage, Terminal-Aufgabe, Laboraufgabe und Fall im Bosskampf. Für das Lesen rechnet der Kurs mit 150 Wörtern pro Minute. Eine Meta-Analyse kam für stilles Lesen englischer Sachtexte auf etwa 238 Wörter pro Minute (Brysbaert, 2019). Lehrtext, den man behalten will, liest man langsamer, wie viel langsamer, ist für diesen Kurs nicht gemessen. Probeprüfungen dauern so lange wie ihr Zeitlimit plus zehn Minuten für die Auswertung. Von deiner Lernzeit zieht der Planer täglich zehn Minuten für die fälligen Karten ab, ebenfalls geschätzt. Nach den Betatests werden die Werte nachgeschärft.</p>
+      <p>Du brauchst länger oder kürzer? Dann stell die Minuten pro Lerntag entsprechend ein: Wer für eine Mission doppelt so lange braucht wie geschätzt, halbiert die Minuten. Der vorgeschlagene Termin ist der früheste, an dem alles aufgeht, ohne Puffer für Krankheit oder Urlaub.</p>
+      <p class="leise klein">Cepeda, N. J., Vul, E., Rohrer, D., Wixted, J. T. &amp; Pashler, H. (2008). Spacing effects in learning: A temporal ridgeline of optimal retention. <em>Psychological Science, 19</em>(11), 1095–1102. <a href="https://doi.org/10.1111/j.1467-9280.2008.02209.x">doi:10.1111/j.1467-9280.2008.02209.x</a>. Brysbaert, M. (2019). How many words do we read per minute? A review and meta-analysis of reading rate. <em>Journal of Memory and Language, 109</em>, 104047. <a href="https://doi.org/10.1016/j.jml.2019.104047">doi:10.1016/j.jml.2019.104047</a>. Weitere Quellen auf der Seite <a href={url('ueber#forschung')}>Über</a>.</p>
     </details>
 
     <p class="pl-loeschen"><button class="knopf zweit" type="button" data-pl-loeschen hidden>Plan löschen</button></p>
@@ -92,31 +90,38 @@ const wochentage = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'F
 
 <script>
   import { aktuellerPlan, beiAenderung, heute, planEinstellungen, planSetzen, wiederholungen } from '../scripts/engine';
-  import { datumLang, kalender, PRUEFUNGEN, STANDARD, plus, type PlanEinstellungen, type Tag } from '../scripts/planer';
+  import { datumLang, differenz, kalender, PRUEFUNGEN, STANDARD, plus, type PlanEinstellungen, type PruefungId, type Tag } from '../scripts/planer';
   import { url } from '../config';
   const box = document.querySelector<HTMLElement>('[data-pl]')!;
   const $ = <T extends HTMLElement = HTMLElement>(q: string) => box.querySelector<T>(q)!;
   const $$ = <T extends HTMLElement = HTMLElement>(q: string) => [...box.querySelectorAll<T>(q)];
   const datumsFelder = $$<HTMLInputElement>('[data-pl-pruefung]');
+  const wahlFelder = $$<HTMLInputElement>('[data-pl-wahl]');
   const tagFelder = $$<HTMLInputElement>('[data-pl-tag]');
-  const min = plus(heute(), 1);
-  datumsFelder.forEach((f) => { f.min = min; f.max = plus(heute(), 3 * 365); });
+  datumsFelder.forEach((f) => { f.min = plus(heute(), 1); f.max = plus(heute(), 3 * 365); });
+  const stunden = (min: number) => { const h = min / 60; return h < 10 ? `${String(Math.round(h * 10) / 10).replace('.', ',')} Stunden` : `${Math.round(h)} Stunden`; };
 
   function eintragen(e: PlanEinstellungen) {
-    datumsFelder.forEach((f) => (f.value = e.pruefungen[f.dataset.plPruefung as keyof typeof e.pruefungen] ?? ''));
+    wahlFelder.forEach((f) => (f.checked = e.ausgewaehlt.includes(f.dataset.plWahl as PruefungId)));
+    datumsFelder.forEach((f) => { f.value = e.pruefungen[f.dataset.plPruefung as PruefungId] ?? ''; });
     tagFelder.forEach((f) => (f.checked = e.tage.includes(Number(f.dataset.plTag))));
+    $<HTMLSelectElement>('[data-pl-minuten]').value = String(e.minuten);
     $<HTMLInputElement>('[data-pl-uhrzeit]').value = e.uhrzeit;
-    $<HTMLSelectElement>('[data-pl-dauer]').value = String(e.dauer);
+    sperren();
+  }
+  function sperren() {
+    datumsFelder.forEach((f) => { f.disabled = !wahlFelder.find((w) => w.dataset.plWahl === f.dataset.plPruefung)!.checked; });
   }
   function auslesen(): PlanEinstellungen {
     const alt = planEinstellungen() ?? STANDARD;
+    const ausgewaehlt = wahlFelder.filter((f) => f.checked).map((f) => f.dataset.plWahl as PruefungId);
     const pruefungen: PlanEinstellungen['pruefungen'] = {};
-    datumsFelder.forEach((f) => { if (f.value) pruefungen[f.dataset.plPruefung as keyof typeof pruefungen] = f.value; });
+    datumsFelder.forEach((f) => { const id = f.dataset.plPruefung as PruefungId; if (f.value && ausgewaehlt.includes(id)) pruefungen[id] = f.value; });
     return {
-      pruefungen,
+      ausgewaehlt, pruefungen,
       tage: tagFelder.filter((f) => f.checked).map((f) => Number(f.dataset.plTag)),
+      minuten: Number($<HTMLSelectElement>('[data-pl-minuten]').value) || STANDARD.minuten,
       uhrzeit: $<HTMLInputElement>('[data-pl-uhrzeit]').value || '18:00',
-      dauer: Number($<HTMLSelectElement>('[data-pl-dauer]').value) || 60,
       erledigt: alt.erledigt,
     };
   }
@@ -126,7 +131,8 @@ const wochentage = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'F
     const li = document.createElement('li');
     li.className = 'pl-tag' + (t.datum === heute() ? ' pl-heute' : '') + (t.aufgaben.some((a) => a.art === 'pruefung') ? ' pl-pruef' : '');
     const kopf = document.createElement('p'); kopf.className = 'pl-datum';
-    kopf.textContent = (t.datum === heute() ? 'Heute, ' : '') + datumLang(t.datum, true);
+    const lernen = t.aufgaben.some((a) => a.art !== 'pruefung');
+    kopf.textContent = (t.datum === heute() ? 'Heute, ' : '') + datumLang(t.datum, true) + (lernen ? ` · etwa ${t.minuten} Minuten` : '');
     li.append(kopf);
     const ul = document.createElement('ul');
     for (const a of t.aufgaben) {
@@ -138,6 +144,9 @@ const wochentage = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'F
       } else if (a.mission) {
         const l = document.createElement('a'); l.href = url(`mission/${a.mission}`); l.textContent = a.titel; z.append(l);
       } else z.append(a.titel);
+      if (a.art !== 'pruefung') {
+        const m = document.createElement('span'); m.className = 'pl-min'; m.textContent = ` ${a.teil ? `${a.teil}, ` : ''}${a.minuten} Min.`; z.append(m);
+      }
       if (a.hinweis) { const h = document.createElement('span'); h.className = 'pl-hinweis'; h.textContent = a.hinweis; z.append(h); }
       if (a.art === 'wiederholung' || a.art === 'generalprobe') {
         const lab = document.createElement('label'); lab.className = 'pl-erledigt';
@@ -164,12 +173,36 @@ const wochentage = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'F
     for (const s of plan.abschnitte) {
       const li = document.createElement('li');
       const namen = s.pruefungen.map((id) => PRUEFUNGEN.find((p) => p.id === id)!.name).join(' und ');
-      const tageBis = Math.round((Date.parse(s.datum) - Date.parse(heute())) / 86400000);
-      li.innerHTML = '<b></b><br><span></span>';
-      li.querySelector('b')!.textContent = `${namen} am ${datumLang(s.datum)} (in ${tageBis} Tagen)`;
-      li.querySelector('span')!.textContent = s.missionen === 0
-        ? 'Alle Missionen dafür sind geschafft. Bis zur Prüfung stehen Wiederholungen, die Generalprobe und die fälligen Karten im Plan.'
-        : `${s.missionen} offene Missionen auf ${s.lerntage} Lerntage verteilt, also etwa ${String(s.proLerntag).replace('.', ',')} pro Lerntag. Das ist ein Vorschlag aus der Rechnung, keine Empfehlung aus der Forschung.`;
+      const kopf = document.createElement('b');
+      kopf.textContent = s.vorgeschlagen
+        ? `${namen}: frühestens am ${datumLang(s.datum, true)} (in ${differenz(heute(), s.datum)} Tagen)`
+        : `${namen} am ${datumLang(s.datum, true)} (in ${differenz(heute(), s.datum)} Tagen)`;
+      const text = document.createElement('p');
+      const umfang = s.missionen === 0 ? 'Alle Missionen dafür sind geschafft, im Plan stehen Wiederholungen, die Generalprobe und die fälligen Karten.'
+        : `Noch ${s.missionen} Missionen, geschätzt ${stunden(s.minuten)} Lernzeit ohne Wiederholungen.`;
+      text.textContent = umfang;
+      li.append(kopf, text);
+      if (s.knapp) {
+        const w = document.createElement('p'); w.className = 'pl-knapp';
+        w.textContent = `Zu knapp: Mit ${e.minuten} Minuten an deinen Lerntagen reicht die Zeit nach der Schätzung nicht. `
+          + (s.knapp.brauchtMinuten < 600 ? `Nötig wären etwa ${s.knapp.brauchtMinuten} Minuten pro Lerntag. Der Plan unten ist so gerechnet. ` : 'Selbst mit zehn Stunden pro Lerntag geht es nicht auf. ')
+          + (s.knapp.fruehestens ? `Mit deiner jetzigen Lernzeit wäre ein Termin ab ${datumLang(s.knapp.fruehestens)} realistisch.` : '');
+        li.append(w);
+      } else if (!s.vorgeschlagen) {
+        const ok = document.createElement('p'); ok.className = 'leise'; ok.textContent = 'Passt mit deiner Lernzeit.'; li.append(ok);
+      }
+      if (s.vorgeschlagen) {
+        const k = document.createElement('button'); k.type = 'button'; k.className = 'knopf zweit klein';
+        k.textContent = 'Diesen Termin festhalten';
+        k.addEventListener('click', () => {
+          const neu = auslesen();
+          for (const id of s.pruefungen) neu.pruefungen[id] = s.datum;
+          planSetzen(neu); eintragen(neu);
+        });
+        const h = document.createElement('p'); h.className = 'leise klein';
+        h.textContent = 'Ohne Puffer gerechnet. Wer einen späteren Termin bucht, hat Luft für Krankheit, Urlaub oder Missionen, die länger dauern. Festgehaltene Termine verschieben sich nicht mehr von selbst.';
+        li.append(h, k);
+      }
       ab.append(li);
     }
     const hw = $('[data-pl-hinweise]'); hw.innerHTML = '';
@@ -185,7 +218,7 @@ const wochentage = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'F
     $('[data-pl-ics-info]').textContent = `${termine} Lerntermine und ${plan.abschnitte.reduce((n, s) => n + s.pruefungen.length, 0)} Prüfungstermine.`;
   }
 
-  $('[data-pl-form]').addEventListener('change', () => planSetzen(auslesen()));
+  $('[data-pl-form]').addEventListener('change', () => { sperren(); planSetzen(auslesen()); });
   $('[data-pl-ics]').addEventListener('click', () => {
     const e = planEinstellungen(); const plan = aktuellerPlan();
     if (!e || !plan || plan.fehler) return;
@@ -206,12 +239,20 @@ const wochentage = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'F
   .pl-form fieldset { border: 1px solid var(--flaeche); border-radius: var(--radius); padding: 0.9rem 1.1rem 1rem; background: var(--flaeche-leicht); margin: 0; }
   .pl-form legend { font-weight: 700; color: var(--akzent-hell); padding: 0 0.4rem; }
   .pl-pruefung { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 0.45rem 0; border-top: 1px solid var(--flaeche); }
-  .pl-pruefung label { display: flex; flex-direction: column; }
+  .pl-wahl { display: flex; gap: 0.6rem; align-items: flex-start; cursor: pointer; }
+  .pl-wahl input { margin-top: 0.35rem; accent-color: var(--akzent); }
+  .pl-wahl > span { display: flex; flex-direction: column; }
+  .pl-fest { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.92rem; color: var(--leise); }
+  .pl-fest:has(input:disabled) { opacity: 0.5; }
+  .pl-abschnitte :global(p) { margin: 0.2rem 0; }
+  .pl-abschnitte :global(.pl-knapp) { color: var(--warnung); font-weight: 700; }
+  .pl-abschnitte :global(button) { margin-top: 0.3rem; }
+  .pl-tagliste :global(.pl-min) { color: var(--leise); font-size: 0.85rem; }
   .pl-form input[type='date'], .pl-form input[type='time'] { font: inherit; color: var(--text); background: var(--tief); border: 1px solid var(--leise-dunkel); border-radius: var(--radius-klein); padding: 0.4em 0.6em; color-scheme: dark; }
   .pl-tage { display: flex; gap: 0.4rem; flex-wrap: wrap; }
   .pl-tage label { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.7rem; border: 1px solid var(--flaeche); border-radius: 999px; background: var(--tief); cursor: pointer; }
   .pl-tage input { accent-color: var(--akzent); }
-  .pl-zeit { display: flex; gap: 1.2rem; flex-wrap: wrap; }
+  .pl-zeit { display: flex; gap: 1.2rem; flex-wrap: wrap; margin-top: 0.8rem; }
   .pl-zeit label { display: inline-flex; align-items: center; gap: 0.5rem; }
   .pl-abschnitte { padding-left: 1.2rem; }
   .pl-abschnitte li { margin: 0.5rem 0; }

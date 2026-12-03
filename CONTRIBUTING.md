@@ -30,8 +30,11 @@ karten:            # Karteikarten für das Wiederholsystem
   - f: "Was bewirkt blacklist?"
     a: ["Nur das automatische Laden wird verhindert."]
     aufdecken: true                  # Antwort wird aufgedeckt und selbst bewertet
+dauer: 40          # optional: Minuten für den Lernplaner, sonst geschätzt aus src/scripts/dauer.ts
 ---
 ```
+
+Der Lernplaner schätzt die Dauer jeder Mission aus Textlänge und Zahl der Aufgaben (`src/scripts/dauer.ts`, Annahmen in `ANNAHMEN`). Sobald Betatests echte Zeiten liefern, dort die Annahmen anpassen oder einzelne Missionen mit `dauer:` festlegen.
 
 > [!IMPORTANT]
 > Karteikarten werden über ihre Position gezählt (`k:<mission>:<nummer>`). Neue Karten nur **hinten anhängen**, nie mitten hinein, sonst verrutscht der Lernstand aller Nutzer.
