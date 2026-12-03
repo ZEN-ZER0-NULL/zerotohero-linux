@@ -56,7 +56,7 @@ const LPIC1: Akt[] = [
     ziel: 'Verstehen, wie du hier lernst, ein eigenes Übungs-Linux bauen und im Terminal überleben.',
     missionen: [
       m('l1-0-1', '0.1', 'Das Ziel', 'Die Prüfung kennenlernen und verstehen, warum dieser Kurs so aufgebaut ist.', 'Aufbau der LPIC-Prüfungen, Abrufen, Verteilen, Mischen', 'Quiz', { bereit: true }),
-      m('l1-0-2', '0.2', 'Dein Labor', 'Zwei virtuelle Maschinen einrichten: eine mit Debian, eine mit einem RPM-System.', 'Virtualisierung, Snapshots, warum zwei Distributionen', 'Quiz und Ausgabe aus deiner VM', { bereit: true }),
+      m('l1-0-2', '0.2', 'Dein Labor', 'Zwei virtuelle Maschinen einrichten: eine mit Debian, eine mit einem RPM-System.', 'Virtualisierung, Snapshots, warum zwei Distributionen, Einrichtung unter Windows, macOS und Linux', 'Quiz und Ausgabe aus deiner VM', { bereit: true }),
       m('l1-0-3', '0.3', 'Überleben im Terminal', 'Die zehn Befehle, die du ab jetzt in jeder Mission brauchst.', 'Befehl, Option, Argument, Hilfe, Root-Rechte', 'Terminal-Simulator', { bereit: true }),
     ],
   },

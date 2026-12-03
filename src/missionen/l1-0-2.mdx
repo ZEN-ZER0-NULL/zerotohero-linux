@@ -10,13 +10,19 @@ checks:
     hardware: true
 spick:
   - t: "VM 1"
-    v: "Debian (Pakete mit dpkg und apt)"
+    v: "Debian 12 (Pakete mit dpkg und apt), 2 Kerne, 4 GB RAM, 25 GB Platte"
   - t: "VM 2"
-    v: "AlmaLinux oder Rocky Linux (rpm und dnf)"
-  - t: "Pro VM"
-    v: "2 CPU-Kerne, 2–4 GB RAM, 25 GB Platte"
+    v: "AlmaLinux 9 minimal (rpm und dnf), 2 Kerne, 2 GB RAM, 25 GB Platte"
+  - t: "Windows mit Intel oder AMD"
+    v: "VirtualBox. Schildkröte im VM-Fenster: Hyper-V ist aktiv. Alternative ab Windows Pro: Hyper-V-Manager"
+  - t: "Mac mit Apple-Chip"
+    v: "UTM, Abbilder für arm64 bzw. aarch64"
+  - t: "Mac mit Intel"
+    v: "VirtualBox"
+  - t: "Linux"
+    v: "KVM mit virt-manager (Benutzer in die Gruppe libvirt)"
   - t: "Nach der Installation"
-    v: "Snapshot „frisch installiert“"
+    v: "Herunterfahren, Snapshot „frisch installiert“"
   - t: "Welches System?"
     v: "cat /etc/os-release"
 karten:
@@ -35,12 +41,16 @@ import Quiz from '../components/Quiz.astro';
 import Hinweis from '../components/Hinweis.astro';
 import Labor from '../components/Labor.astro';
 
-Linux lernst du nicht durch Lesen, sondern indem du Dinge kaputtmachst und wieder reparierst. Dafür brauchst du ein System, bei dem das egal ist. **Deine Mission: Richte zwei virtuelle Maschinen ein, eine mit Debian und eine mit einem RPM-System.**
+Linux lernst du nicht durch Lesen, sondern indem du Dinge kaputtmachst und wieder reparierst. Dafür brauchst du ein System, bei dem das egal ist. **Deine Mission: Richte zwei virtuelle Maschinen ein, eine mit Debian und eine mit AlmaLinux.**
+
+<Hinweis titel="Kein Prüfungsstoff">
+Wie man ein Labor aufbaut, fragt die LPIC-Prüfung nicht ab. VirtualBox, UTM, Hyper-V und Snapshots kommen dort nicht vor. Diese Mission hat nur einen Zweck: Danach kannst du **jede Aufgabe aus diesem Kurs** auf einem echten System nachmachen. Die Anleitung unten gibt es für Windows, macOS und Linux. Lies nur den Teil für deinen Computer.
+</Hinweis>
 
 ## Warum eine virtuelle Maschine
 
 <Karte nr={1} titel="Ein Rechner im Rechner">
-Eine **virtuelle Maschine** (VM) ist ein Computer, den ein Programm auf deinem echten Computer nachbildet. Sie hat eine eigene virtuelle Festplatte, eigenen Speicher und bootet ganz normal mit Bootloader und Kernel. Alles, was du darin anstellst, bleibt darin.
+Eine **virtuelle Maschine** (VM) ist ein Computer, den ein Programm auf deinem echten Computer nachbildet. Sie hat eine eigene virtuelle Festplatte, eigenen Speicher und bootet ganz normal mit Bootloader und Kernel. Alles, was du darin anstellst, bleibt darin. Das Programm, das die VM nachbildet, heißt **Hypervisor**.
 
 Das Beste daran ist der **Snapshot**: ein gespeicherter Zustand der ganzen VM. Hast du dein System zerschossen, springst du mit zwei Klicks zurück zum Snapshot. In einigen Missionen ist Zerschießen ausdrücklich erwünscht.
 </Karte>
@@ -49,55 +59,157 @@ Das Beste daran ist der **Snapshot**: ein gespeicherter Zustand der ganzen VM. H
 
 <Karte nr={2} titel="Warum gleich zwei">
 Linux-Distributionen teilen sich grob in zwei Familien, je nachdem, wie sie Software verwalten. **Debian** und Ubuntu nutzen `.deb`-Pakete mit `dpkg` und `apt`. **Red Hat Enterprise Linux** und seine Verwandten wie AlmaLinux, Rocky Linux und Fedora nutzen `.rpm`-Pakete mit `rpm` und `dnf`. Die Prüfung 101 fragt beides ab (Lernziele 102.4 und 102.5), und auch sonst unterscheiden sich die Familien in Details, etwa bei Pfaden oder Gruppennamen.
+
+Die Beispiele im Kurs und der Simulator folgen **Debian 12** und **AlmaLinux 9**. Neuere Versionen (Debian 13, AlmaLinux 10) gehen auch, zeigen aber hier und da andere Versionsnummern oder Ausgaben. Statt AlmaLinux 9 geht Rocky Linux 9 genauso.
+
+Für LPIC-1 muss **immer nur eine VM gleichzeitig laufen**. Du startest die, mit der du gerade übst. Erst in Kurs 2 (LPIC-2) laufen mehrere Maschinen zusammen in einem Netz. Das baust du dort in Mission 0.2 auf, aufbauend auf dem, was du hier lernst.
 </Karte>
 
-<Merke>Eine Debian-VM und eine VM aus der Red-Hat-Familie, weil die Prüfung beide Paketsysteme abfragt.</Merke>
+<Merke>Debian 12 und AlmaLinux 9, weil die Prüfung beide Paketsysteme abfragt. Für LPIC-1 läuft immer nur eine VM.</Merke>
 
 <Quiz id="k1" titel="Kurzcheck: Labor" fragen={[
   { frage: 'Du hast in deiner VM aus Versehen den Bootloader gelöscht. Was ist der schnellste Weg zurück?', richtig: 'Den letzten Snapshot wiederherstellen', falsch: ['Alles neu installieren', 'Den echten Computer neu starten'], erklaerung: 'Genau dafür gibt es Snapshots. Mach nach jeder größeren Einrichtung einen neuen.' },
-  { frage: 'Welche der beiden VMs nutzt rpm und dnf?', richtig: 'Die mit AlmaLinux oder Rocky Linux', falsch: ['Die mit Debian', 'Beide gleichermaßen'], erklaerung: 'rpm und dnf gehören zur Red-Hat-Familie, dpkg und apt zu Debian.' },
+  { frage: 'Welche der beiden VMs nutzt rpm und dnf?', richtig: 'Die mit AlmaLinux', falsch: ['Die mit Debian', 'Beide gleichermaßen'], erklaerung: 'rpm und dnf gehören zur Red-Hat-Familie, dpkg und apt zu Debian.' },
 ]} />
+
+## Was dein Computer können muss
+
+<Karte nr={3} titel="Vorher prüfen">
+- **Arbeitsspeicher:** 8 GB sind gut. Mit 4 GB geht es knapp, dann gibst du der Debian-VM nur 2 GB.
+- **Freier Plattenplatz:** etwa 60 GB für beide VMs, ihre Snapshots und die Installationsabbilder.
+- **Virtualisierung im BIOS/UEFI eingeschaltet.** Sie heißt dort je nach Hersteller **Intel VT-x**, **Intel Virtualization Technology**, **AMD-V** oder **SVM**. Bei den meisten neueren Rechnern ist sie an. Meldet dein Hypervisor später, dass VT-x oder AMD-V fehlt, schaltest du sie dort ein. Bei Macs musst du nichts tun.
+
+Am wichtigsten ist die **Art des Prozessors**, denn davon hängen Programm und Abbilder ab:
+
+| System | Wo nachsehen | Was dort steht |
+|---|---|---|
+| Windows | Einstellungen › System › Info, Zeile „Systemtyp“ | „x64-basierter Prozessor“ = Intel/AMD, „ARM-basierter Prozessor“ = ARM |
+| macOS | Apple-Menü › Über diesen Mac | „Chip Apple M…“ = Apple-Chip (ARM), „Prozessor … Intel“ = Intel |
+| Linux | Terminal: `uname -m` | `x86_64` = Intel/AMD, `aarch64` = ARM |
+
+Auf einem Rechner mit **Intel oder AMD** brauchst du die Abbilder für **amd64** bzw. **x86_64**. Auf einem **ARM-Rechner** (Mac mit Apple-Chip, Windows-Laptop mit Snapdragon) brauchst du die für **arm64** bzw. **aarch64**. Ein Abbild für die falsche Architektur startet gar nicht oder nur quälend langsam.
+</Karte>
+
+<Merke>Intel oder AMD: amd64/x86_64. Apple-Chip oder Snapdragon: arm64/aarch64.</Merke>
 
 ## Das richtige Programm
 
-<Karte nr={3} titel="Je nach Computer">
-- **Windows oder Linux mit Intel- oder AMD-Prozessor:** VirtualBox ist kostenlos und einfach. Unter Linux gehen auch GNOME Boxes oder virt-manager.
-- **Mac mit Apple-Chip (M1 und neuer):** UTM. Wichtig: Dort brauchst du die **ARM64-Version** (auch „aarch64“ genannt) von Debian und AlmaLinux, nicht die übliche amd64-Version.
-- **Kein eigener Computer, der das schafft?** Ein alter PC, auf dem du Linux direkt installierst, geht auch. Dann fehlen dir aber die Snapshots.
+<Karte nr={4} titel="Windows">
+**Empfohlen: VirtualBox** (kostenlos, von virtualbox.org, Version 7.2 oder neuer).
 
-Das Windows-Subsystem für Linux (WSL) eignet sich für diesen Kurs **nicht**: Es startet ohne eigenen Bootloader und mit einem angepassten Kernel von Microsoft. Genau das brauchst du aber schon in Akt 1.
+1. Unter „Downloads“ das Paket für **Windows hosts** laden und installieren. Die Fragen des Installers mit den Vorgaben bestätigen. Kurz bricht dabei die Netzwerkverbindung ab, das ist normal.
+2. Beim Anlegen einer VM (**Neu**) gibst du Namen und Abbild an und setzt den Haken, der die **unbeaufsichtigte Installation überspringt** (englisch „Skip Unattended Installation“). Sonst installiert VirtualBox das System selbst, mit einem Benutzer `vboxuser`, und du verpasst die Installation, um die es hier geht.
+
+**Die Schildkröte.** Ist unter Windows schon ein anderer Hypervisor aktiv, läuft VirtualBox nur noch über diesen und deutlich langsamer. Du erkennst das an einer **grünen Schildkröte** unten rechts im VM-Fenster. Auslöser sind **Hyper-V**, **WSL 2**, **Docker Desktop** und die Sicherheitsfunktion **Speicherintegrität** (Windows-Sicherheit › Gerätesicherheit › Kernisolierung). Du hast drei Möglichkeiten:
+
+- **Hinnehmen.** Die VMs laufen, nur langsamer. Für den Kurs reicht das oft.
+- **Hyper-V beim Start abschalten.** In einer Eingabeaufforderung als Administrator `bcdedit /set hypervisorlaunchtype off`, danach neu starten. Rückgängig mit `bcdedit /set hypervisorlaunchtype auto`. Solange er aus ist, laufen WSL 2 und Docker Desktop nicht. Ist BitLocker aktiv, halte vorher den Wiederherstellungsschlüssel bereit, Windows kann beim nächsten Start danach fragen. Die Speicherintegrität schaltest du gegebenenfalls zusätzlich in der Windows-Sicherheit aus.
+- **Gleich Hyper-V nehmen.** In Windows **Pro, Education und Enterprise** ist Hyper-V eingebaut (nicht in Home): „Windows-Features aktivieren oder deaktivieren“ › Hyper-V. Im **Hyper-V-Manager** legst du eine VM der **Generation 2** an und hängst sie an den **Default Switch** (Internet über NAT). Wichtig: In den Einstellungen der VM unter **Sicherheit** die Vorlage für den sicheren Start auf **Microsoft UEFI-Zertifizierungsstelle** stellen, sonst bootet Linux nicht. Snapshots heißen hier **Prüfpunkte**.
+
+**Windows auf ARM** (Snapdragon): Nimm Hyper-V mit den arm64-Abbildern. VirtualBox gibt es dafür nur als experimentelle Version.
 </Karte>
 
-<Merke>VirtualBox auf Intel und AMD, UTM mit ARM64-Images auf Macs mit Apple-Chip. Kein WSL.</Merke>
+<Karte nr={5} titel="macOS">
+**Mac mit Apple-Chip (M1 und neuer): UTM** (kostenlos von mac.getutm.app, im App Store kostenpflichtig, gleiche App).
+
+1. **Create a New Virtual Machine** › **Virtualize** › **Linux**.
+2. Den Haken bei **Use Apple Virtualization** nicht setzen. Dann läuft die VM mit QEMU, und ab UTM 5 kannst du Snapshots anlegen. Mit Apple Virtualization geht das erst ab macOS 27.
+3. Unter **Boot ISO Image** das **arm64**-Abbild auswählen, dann Speicher, Kerne und Platte wie unten angeben.
+4. Nach der Installation das Abbild auswerfen: im laufenden Fenster das CD-Symbol › Clear, sonst startet wieder der Installer.
+
+Bleibt beim Debian-Installer der Bildschirm schwarz, nimm im Startmenü **Install** statt „Graphical install“. Gibt es in deiner UTM-Version noch keine Snapshots, nimmst du als Ersatz eine Kopie der ganzen VM (Rechtsklick › Clone) im ausgeschalteten Zustand.
+
+VirtualBox läuft inzwischen auch auf Apple-Chips, aber nur mit ARM-Gästen und mit Einschränkungen. Ein Abbild für amd64 startet dort gar nicht. UTM ist für den Kurs die bessere Wahl.
+
+**Mac mit Intel-Prozessor:** VirtualBox, Paket **macOS / Intel hosts**. Beim ersten Start musst du in den Systemeinstellungen unter **Datenschutz & Sicherheit** die Software von Oracle erlauben. Danach geht alles wie unter Windows, mit amd64-Abbildern.
+</Karte>
+
+<Karte nr={6} titel="Linux">
+**Empfohlen: KVM mit virt-manager.** KVM steckt schon im Kernel, virt-manager ist die grafische Oberfläche dazu.
+
+1. Prüfen, ob der Prozessor Virtualisierung kann: `grep -cE 'vmx|svm' /proc/cpuinfo`. Eine Zahl größer als 0 heißt ja.
+2. Installieren: auf Debian und Ubuntu `sudo apt install virt-manager`, auf Fedora `sudo dnf install virt-manager`, auf Arch `sudo pacman -S virt-manager qemu-full dnsmasq`.
+3. Deinen Benutzer in die Gruppe `libvirt` aufnehmen: `sudo usermod -aG libvirt $USER`, danach ab- und wieder anmelden. Falls der Dienst noch nicht läuft: `sudo systemctl enable --now libvirtd`.
+4. In virt-manager: **Neue virtuelle Maschine** › **Lokales Installationsmedium** › Abbild wählen. Das Netz **default** gibt der VM per NAT Zugang ins Internet.
+5. Snapshots findest du im VM-Fenster unter **Ansicht › Snapshots**.
+
+Zugegeben: Damit benutzt du schon vor Akt 1 die Befehle `apt`, `usermod` und `systemctl`. Was sie tun, lernst du im Kurs. Hier reicht es, sie abzuschreiben.
+
+Wer es einfacher mag, nimmt **GNOME Boxes**. VirtualBox gibt es auch für Linux, braucht aber eigene Kernelmodule, die bei aktivem Secure Boot erst signiert werden müssen.
+</Karte>
+
+<Merke>Windows: VirtualBox, bei Schildkröte Hyper-V abschalten oder gleich Hyper-V nehmen. Mac mit Apple-Chip: UTM mit arm64. Linux: KVM mit virt-manager.</Merke>
+
+<Karte nr={7} titel="Was nicht passt">
+- **WSL** (Windows-Subsystem für Linux) eignet sich für diesen Kurs **nicht**: Es startet ohne eigenen Bootloader und mit einem angepassten Kernel von Microsoft. Genau das brauchst du aber schon in Akt 1.
+- **Container** (Docker, Podman) aus demselben Grund: Sie teilen sich den Kernel deines Rechners.
+- **Kein Computer, der das schafft?** Ein alter PC, auf dem du Linux direkt installierst, geht auch. Dann fehlen dir aber die Snapshots. Oder du nimmst Plan B unten.
+</Karte>
 
 <Quiz id="k2" titel="Kurzcheck: Programm" fragen={[
-  { frage: 'Du hast ein MacBook mit M2-Chip. Welches Debian-Abbild lädst du herunter?', richtig: 'arm64 (aarch64)', falsch: ['amd64', 'i386'], erklaerung: 'Apple-Chips sind ARM-Prozessoren. Ein amd64-Abbild würde dort nur sehr langsam über Emulation laufen.' },
+  { frage: 'Du hast ein MacBook mit M2-Chip. Welches Debian-Abbild lädst du herunter?', richtig: 'arm64 (aarch64)', falsch: ['amd64', 'i386'], erklaerung: 'Apple-Chips sind ARM-Prozessoren. Ein amd64-Abbild startet dort in VirtualBox gar nicht und läuft in UTM nur sehr langsam über Emulation.' },
+  { frage: 'Unter Windows zeigt VirtualBox im VM-Fenster eine grüne Schildkröte. Was bedeutet das?', richtig: 'Ein anderer Hypervisor wie Hyper-V ist aktiv, die VM läuft langsamer.', falsch: ['Die VM hat keinen Internetzugang.', 'Die Gasterweiterungen sind noch nicht installiert.'], erklaerung: 'Hyper-V, WSL 2, Docker Desktop oder die Speicherintegrität belegen die Virtualisierung. VirtualBox läuft dann über Hyper-V und langsamer.' },
+  { frage: 'Welches Werkzeug ist unter Linux die naheliegende Wahl für VMs?', richtig: 'KVM mit virt-manager', falsch: ['WSL', 'Docker'], erklaerung: 'KVM steckt im Linux-Kernel. Docker liefert Container ohne eigenen Kernel, WSL gibt es nur unter Windows.' },
   { frage: 'Warum reicht WSL unter Windows für diesen Kurs nicht?', richtig: 'Es hat keinen eigenen Bootloader und einen angepassten Kernel.', falsch: ['Es kann keine Befehle ausführen.', 'Es ist kostenpflichtig.'], erklaerung: 'In Akt 1 geht es um Bootloader, Kernelparameter und Runlevel. Das alles fehlt in WSL.' },
 ]} />
 
 ## Aufbauen
 
-<Karte nr={4} titel="VM 1: Debian">
-Lade das aktuelle Debian-Abbild von debian.org (die kleine „netinst“-Variante reicht) und lege eine VM an: **2 CPU-Kerne, 4 GB Arbeitsspeicher, 25 GB Festplatte.** Bei der Installation:
+<Karte nr={8} titel="Die Abbilder holen">
+- **Debian 12:** debian.org empfiehlt inzwischen Debian 13. Debian 12 findest du unter **cdimage.debian.org/cdimage/archive/latest-oldstable/**, dort im Ordner `amd64/iso-cd/` oder `arm64/iso-cd/` die Datei mit **netinst** im Namen (einige hundert MB, der Rest kommt während der Installation aus dem Netz).
+- **AlmaLinux 9:** auf **almalinux.org** unter „Download“ die Version 9 und deine Architektur wählen (x86_64 oder aarch64), dann das **minimal**-Abbild.
+</Karte>
+
+<Karte nr={9} titel="VM 1: Debian">
+Lege eine VM an: **2 CPU-Kerne, 4 GB Arbeitsspeicher, 25 GB Festplatte.** Als Typ wählst du, falls gefragt, Linux und Debian (64-bit bzw. arm64). Bei der Installation:
 
 1. Ob du im Startmenü „Install“ oder „Graphical install“ wählst, ist egal. Beide führen zum selben System.
 2. Beim **Root-Passwort** lässt du das Feld leer. Dann sperrt Debian das Root-Konto, und dein eigener Benutzer darf mit `sudo` Befehle als Administrator ausführen. So arbeiten auch die Beispiele in diesem Kurs.
 3. Bei der Softwareauswahl nimmst du eine schlanke Oberfläche wie **Xfce** und den **SSH-Server**. Die Oberfläche brauchst du in Akt 1, um zwischen grafischem und Textmodus zu wechseln.
+4. Die Frage nach dem Bootloader beantwortest du mit Ja und wählst die virtuelle Platte (meist `/dev/sda` oder `/dev/vda`).
 </Karte>
 
-<Karte nr={5} titel="VM 2: AlmaLinux oder Rocky Linux">
-Beide sind kostenlose Nachbauten von Red Hat Enterprise Linux und für den Kurs gleich gut. Lade das „minimal“-Abbild und lege eine zweite VM an: **2 CPU-Kerne, 2 GB Arbeitsspeicher, 25 GB Festplatte.** Im Installer legst du einen Benutzer an und setzt den Haken **„Make this user administrator“**. Damit kommt der Benutzer in die Gruppe `wheel` und darf `sudo` verwenden. Diese VM bleibt ohne grafische Oberfläche.
+<Karte nr={10} titel="VM 2: AlmaLinux 9">
+AlmaLinux ist ein kostenloser Nachbau von Red Hat Enterprise Linux. Lege eine zweite VM an: **2 CPU-Kerne, 2 GB Arbeitsspeicher, 25 GB Festplatte**, als Typ Linux und Red Hat (64-bit) bzw. Linux. Im Installer:
+
+1. **Installationsziel** anklicken und mit „Fertig“ bestätigen, auch wenn du nichts änderst.
+2. **Netzwerk & Hostname:** die Netzwerkkarte auf **Ein** schalten.
+3. Einen Benutzer anlegen und den Haken **„Diesen Benutzer zum Administrator machen“** setzen. Damit kommt der Benutzer in die Gruppe `wheel` und darf `sudo` verwenden.
+
+Diese VM bleibt ohne grafische Oberfläche. Nach dem Neustart meldest du dich direkt im Textmodus an.
 </Karte>
 
-<Karte nr={6} titel="Sofort danach: Snapshot">
-Sobald beide Systeme laufen und du dich anmelden kannst, fährst du sie herunter und legst je einen Snapshot an. Nenn ihn **frisch installiert**. Wenn später etwas schiefgeht, ist das dein Rettungsanker.
+<Karte nr={11} titel="Sofort danach: Snapshot">
+Sobald beide Systeme laufen und du dich anmelden kannst, fährst du sie mit `sudo poweroff` herunter und legst je einen Snapshot an. Nenn ihn **frisch installiert**. Wenn später etwas schiefgeht, ist das dein Rettungsanker.
+
+| Programm | Wo |
+|---|---|
+| VirtualBox | VM auswählen › Sicherungspunkte (Snapshots) › Erstellen |
+| Hyper-V | Rechtsklick auf die VM › Prüfpunkt |
+| UTM | Tab Snapshots, ältere Versionen: Clone |
+| virt-manager | VM-Fenster › Ansicht › Snapshots › Plus-Zeichen |
+
+Zum Wiederherstellen wählst du denselben Snapshot und klickst auf Wiederherstellen bzw. Anwenden.
 </Karte>
 
-<Merke>Debian mit Xfce, Alma oder Rocky minimal, Benutzer mit sudo-Rechten, danach Snapshot.</Merke>
+<Merke>Debian 12 mit Xfce, AlmaLinux 9 minimal, Benutzer mit sudo-Rechten, danach Snapshot „frisch installiert“.</Merke>
 
 <Quiz id="k3" titel="Kurzcheck: Installation" fragen={[
   { frage: 'Was passiert, wenn du bei der Debian-Installation kein Root-Passwort vergibst?', richtig: 'Das Root-Konto wird gesperrt, und dein Benutzer bekommt sudo-Rechte.', falsch: ['Root hat dann gar kein Passwort und jeder kann sich anmelden.', 'Die Installation bricht ab.'], erklaerung: 'Das ist der empfohlene Weg: Administratorrechte nur gezielt mit sudo.' },
+  { frage: 'Warum überspringst du in VirtualBox die unbeaufsichtigte Installation?', richtig: 'Damit du die Installation selbst durchläufst, statt VirtualBox sie erledigen zu lassen.', falsch: ['Weil die VM sonst keinen Internetzugang bekommt.', 'Weil sonst kein Snapshot angelegt werden kann.'], erklaerung: 'Die unbeaufsichtigte Installation legt selbst Benutzer und Passwörter an. Du sollst aber sehen, was der Installer fragt.' },
 ]} />
+
+## Plan B: Labor in der Cloud
+
+<Karte nr={12} titel="Wenn dein Rechner zu schwach ist">
+Schafft dein Computer keine VM, kannst du eine Maschine bei einem Cloud-Anbieter mieten, etwa eine **EC2-Instanz bei Amazon Web Services** mit einem fertigen Abbild von Debian 12 oder AlmaLinux 9. Das ist bewusst nur ein Notbehelf:
+
+- Du brauchst ein **Konto mit Kreditkarte**. Abgerechnet wird nach Laufzeit. **Stoppe die Instanz** nach jeder Übung und lösche sie, wenn du fertig bist.
+- Eine **öffentliche IPv4-Adresse kostet extra** (bei AWS 0,005 US-Dollar pro Stunde und Adresse, seit Februar 2024), auch wenn sonst ein Gratiskontingent gilt.
+- Du installierst nichts selbst, das Abbild ist fertig. Eine grafische Oberfläche gibt es nicht, du arbeitest über SSH.
+- An **GRUB** und an den Bootvorgang kommst du nur über die **EC2 Serial Console**. Die musst du für dein Konto freischalten, sie geht nur auf bestimmten Instanztypen, und zum Anmelden brauchst du einen Benutzer mit Passwort. Ein zerschossener Bootloader ist dort deutlich mühsamer zu reparieren als in einer lokalen VM.
+- Statt Snapshots der VM gibt es Snapshots der virtuellen Platte (EBS), die ebenfalls Geld kosten.
+</Karte>
 
 <Hinweis art="sicherheit" titel="Nicht auf dem eigenen Computer üben">
 Führe die Befehle aus diesem Kurs nur in deinen VMs aus, nicht auf deinem Arbeitsrechner und nie auf einem Server, den jemand braucht. Manche Befehle beenden sofort alle Programme oder machen das System unbrauchbar. Genau das sollst du ja kennenlernen, aber in sicherer Umgebung.
@@ -105,15 +217,19 @@ Führe die Befehle aus diesem Kurs nur in deinen VMs aus, nicht auf deinem Arbei
 
 ## Nachweis
 
+<Hinweis titel="Ausgabe aus der VM herausbekommen">
+Kopieren zwischen VM und deinem Computer klappt anfangs oft nicht. Für die Aufgaben unten reicht die **Zeile, die mit `ID=` beginnt**, und die kannst du auch abtippen. In der Debian-VM kannst du diese Seite alternativ direkt im Browser der VM öffnen.
+</Hinweis>
+
 <Labor id="debian" titel="Aufgabe im Labor: Debian läuft"
-  aufgabe="Melde dich in deiner Debian-VM an, öffne ein Terminal und führe diesen Befehl aus. Kopiere die ganze Ausgabe hier hinein."
+  aufgabe="Melde dich in deiner Debian-VM an, öffne ein Terminal und führe diesen Befehl aus. Kopiere die Ausgabe hier hinein (mindestens die Zeile mit ID=)."
   befehl="cat /etc/os-release"
   muster={['^ID(_LIKE)?=.*debian']}
   hilfe={[{ wenn: '^ID(_LIKE)?=.*(rhel|fedora|centos)', text: 'Das ist deine RPM-VM. Die gehört in die nächste Aufgabe.' }]}
   erfolg="Debian läuft." />
 
 <Labor id="rpm" titel="Aufgabe im Labor: Die RPM-VM läuft"
-  aufgabe="Jetzt dasselbe in deiner zweiten VM mit AlmaLinux oder Rocky Linux."
+  aufgabe="Jetzt dasselbe in deiner zweiten VM mit AlmaLinux (oder Rocky Linux)."
   befehl="cat /etc/os-release"
   muster={['^ID(_LIKE)?=.*(rhel|fedora|centos|suse)']}
   hilfe={[{ wenn: '^ID(_LIKE)?=.*debian', text: 'Das ist noch die Debian-VM. Führe den Befehl in der zweiten VM aus.' }]}
