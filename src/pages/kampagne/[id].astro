@@ -15,6 +15,9 @@ const z = zertifikat(k.zertifikat);
 const liste = missionenVon(k);
 const bereit = liste.filter((m) => m.bereit).length;
 const akteBereit = k.akte.filter((a) => a.missionen.every((m) => m.bereit)).length;
+const bauplan = k.akte.filter((a) => a.nr > 0);
+// Weiche Trennstellen an den Wortfugen, damit schmale Kästchen sauber trennen.
+const fuge = (t: string) => t.replace(/(Netzwerk|Rechner|Zugriffs)(?=\p{Ll})/gu, '$1\u00AD');
 ---
 <Basis titel={`Kampagne ${k.nr}: ${k.titel}`} beschreibung={k.kurz}>
   <section class="huelle held" data-kw-kampagne={k.id}>
@@ -25,8 +28,21 @@ const akteBereit = k.akte.filter((a) => a.missionen.every((m) => m.bereit)).leng
       {bereit > 0
         ? <a class="knopf" href={url(`mission/${liste[0].id}`)} data-kk-weiter>Erste Mission starten</a>
         : <span class="knopf zweit" aria-disabled="true">Missionen folgen</span>}
-      <span class="leise" data-kk-info>{bereit ? `${bereit} Missionen spielbar.` : 'Der Lehrplan steht, die Missionen werden gerade geschrieben.'}</span>
+      <span class="leise" data-kk-info>{bereit ? `${bereit} Missionen spielbar.` : k.geplant ? `Geplant bis ${k.geplant}.` : 'Der Lehrplan steht, die Missionen werden gerade geschrieben.'}</span>
     </div>
+    {k.geplant && bereit === 0 && (
+      <aside class="bauplan" aria-label={`Kampagne ${k.nr} in Planung`}>
+        <p class="bp-kopf"><span class="bp-punkt" aria-hidden="true"></span>In Planung</p>
+        <p class="bp-titel">Kampagne {k.nr} erscheint bis <strong>{k.geplant}</strong>.</p>
+        <p class="bp-text">Der Lehrplan steht, die Missionen und Labore entstehen gerade. Bis dahin ist die beste Vorbereitung ein sicheres Fundament aus den Kampagnen davor: Generalproben spielen und die Wiederholungen im Fluss halten.</p>
+        <ol class="bp-weg">
+          {bauplan.map((a) => (
+            <li><span class="bp-akt">Akt {a.nr}</span><span class="bp-nr">{fuge(a.titel)}</span><span class="bp-thema">{a.teilName}</span></li>
+          ))}
+        </ol>
+        <p class="bp-fuss"><a href={url(`kampagne/lpic${k.nr - 1}`)}>Zu Kampagne {k.nr - 1}</a> · <a href={url('wiederholen')}>Heute wiederholen</a></p>
+      </aside>
+    )}
     {k.voraussetzung && <p class="leise klein vor">Voraussetzung: {k.voraussetzung}</p>}
     <dl class="eckdaten">
       <div><dt>Zertifikat</dt><dd>{z.name}, Lernziele Version {z.version}</dd></div>
@@ -87,4 +103,19 @@ const akteBereit = k.akte.filter((a) => a.missionen.every((m) => m.bereit)).leng
   .eckdaten dt { color: var(--leise); font-size: 0.85rem; }
   .eckdaten dd { margin: 0.1rem 0 0; font-weight: 700; }
   .karte-bereich > :global(*) { max-width: 52rem; }
+  .bauplan { position: relative; max-width: 52rem; margin: 1.2rem 0 1.4rem; padding: 1.3rem 1.4rem 1.1rem; border-radius: var(--radius); background: linear-gradient(135deg, rgba(203, 166, 247, 0.10), rgba(203, 166, 247, 0.02) 60%), var(--flaeche-leicht); border: 1px dashed var(--akzent); overflow: hidden; }
+  .bauplan::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(-45deg, transparent 0 22px, rgba(255, 255, 255, 0.015) 22px 44px); }
+  .bp-kopf { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; padding: 0.15rem 0.7rem; border-radius: 999px; background: rgba(203, 166, 247, 0.14); color: var(--akzent-hell); font-size: 0.85rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .bp-punkt { width: 8px; height: 8px; border-radius: 50%; background: var(--akzent); animation: bp-puls 2.4s ease-in-out infinite; }
+  @keyframes bp-puls { 0%, 100% { box-shadow: 0 0 0 0 rgba(203, 166, 247, 0.6); } 50% { box-shadow: 0 0 0 6px rgba(203, 166, 247, 0); } }
+  @media (prefers-reduced-motion: reduce) { .bp-punkt { animation: none; } }
+  .bp-titel { font-size: 1.35rem; margin: 0.2rem 0 0.4rem; }
+  .bp-titel strong { color: var(--akzent-hell); }
+  .bp-text { color: var(--leise); margin: 0 0 1rem; max-width: 42rem; }
+  .bp-weg { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: 0.6rem; margin: 0 0 0.9rem; padding: 0; }
+  .bp-weg li { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.6rem 0.7rem; border-radius: var(--radius-klein); border: 1px dashed var(--leise-dunkel); background: var(--grund); }
+  .bp-akt { color: var(--leise); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+  .bp-nr { font-weight: 700; hyphens: manual; }
+  .bp-thema { color: var(--leise); font-size: 0.85rem; }
+  .bp-fuss { margin: 0; font-size: 0.95rem; }
 </style>
