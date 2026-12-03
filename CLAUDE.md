@@ -12,8 +12,8 @@ Kurs „0 to Hero – Linux“: interaktive Vorbereitung auf LPIC-1, LPIC-2 und 
 ## Stand
 
 - LPIC-1: alle Akte fertig.
-- LPIC-2: Akt 0 bis 9 fertig (Topics 200 bis 208), dazu die Generalprobe 201 (`l2-7-probe`). Akt 7 nutzt das Modul `shell-wartung.ts` (Welt-Option `wartung`) mit dem erfundenen Autoconf-Projekt lagerist, Akt 8 das Modul `shell-dns.ts` (Welt-Option `dns`) mit werkstatt als BIND-Server (192.168.1.23) und srv1 (192.168.1.10) als zweitem Nameserver, Akt 9 die Module `shell-web.ts` (Welt-Option `web`: Apache, Squid, Nginx, curl, lagerist-web auf srv1:8080/8081) und `shell-tls.ts` (openssl).
-- **Als Nächstes Akt 10, Topic 209 (Samba und NFS)**, danach Akt 11 bis 13 (Topics 210 bis 212). Akt 13 enthält die Generalprobe 202 (`l2-13-probe`).
+- LPIC-2: Akt 0 bis 10 fertig (Topics 200 bis 209), dazu die Generalprobe 201 (`l2-7-probe`). Akt 7 nutzt das Modul `shell-wartung.ts` (Welt-Option `wartung`) mit dem erfundenen Autoconf-Projekt lagerist, Akt 8 das Modul `shell-dns.ts` (Welt-Option `dns`) mit werkstatt als BIND-Server (192.168.1.23) und srv1 (192.168.1.10) als zweitem Nameserver, Akt 9 die Module `shell-web.ts` (Welt-Option `web`: Apache, Squid, Nginx, curl, lagerist-web auf srv1:8080/8081) und `shell-tls.ts` (openssl), Akt 10 das Modul `shell-freigabe.ts` (Welt-Option `freigabe`: Samba auf werkstatt, srv1 mit Samba und NFS, dc1 als AD-DC 192.168.1.5).
+- **Als Nächstes Akt 11 bis 13 (Topics 210 bis 212).** Akt 13 enthält die Generalprobe 202 (`l2-13-probe`).
 - LPIC-3: nur geplant. Labore dort nur in echten VMs (siehe CONTRIBUTING, Abschnitt Labore). Vor dem ersten Akt prüfen, welche Version der Lernziele gilt: Die LPI-Übersichtsseite nannte im November 2026 andere Themen als das Wiki (303-300 v3.0).
 - Zuordnung LPIC-2: Prüfung 201 = Topics 200 bis 206, Prüfung 202 = Topics 207 bis 212. In Texten nicht verwechseln.
 
@@ -68,6 +68,9 @@ In `src/scripts/shell.ts`, genau wie bei `shell-speicher.ts` und `shell-netzwerk
 - Ab dem ersten `<VirtualHost *:80>` beantwortet Apache auch `localhost` mit dem ersten Host, wie echt. Auf Red Hat zeigt `http://localhost/` nach einer eigenen Datei in conf.d also diese Seite statt der Testseite.
 - Der Simulator verschlüsselt Schlüssel nicht wirklich. Ohne `-noenc` fragt openssl nach einer Passphrase und startet den Befehl mit `-passout`/`-passin pass:…` neu, Apache startet mit einem verschlüsselten Schlüssel nicht (AH02564).
 - Versionen für Apache, Nginx, Squid, OpenSSL und curl stehen als Konstanten in `shell-web.ts` und `shell-tls.ts` und als Pakete in `shell-pakete.ts` (Stand November 2026: Debian Apache 2.4.71, OpenSSL 3.0.22, Nginx 1.22.1, Squid 5.7, curl 7.88.1; Alma httpd 2.4.62, OpenSSL 3.5.9, Nginx 1.20.1, Squid 5.5, curl 7.76.1). Der Kopf der Vergleichsgruppe web zeigt die Versionen der Action. Auf Alma ist curl-minimal installiert, das Paket curl nicht nachinstallieren.
+
+- `shell-freigabe.ts`: Neue SMB-Verbindungen lesen eine geänderte smb.conf sofort (wie ein neuer smbd-Kindprozess), solange sie fehlerfrei ist. Bei einem Fehler gilt die zuletzt geladene. Das Modul führt /proc/mounts selbst nach, wenn die Welt-Option `dsys` fehlt.
+- Samba-Versionen (Debian 4.17.12, Alma 4.21.3) sind nicht gegen die Action geprüft. Die Gruppe freigabe der Vergleichs-Action zeigt im Kopf die echten Versionen.
 
 ## Testbefehle
 

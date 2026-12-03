@@ -1,0 +1,179 @@
+---
+id: l2-10-1
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: erste
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "Pakete und Dienste"
+    v: "Debian: samba, smbclient, samba-common-bin · Red Hat: samba, samba-client · smbd (Dateien, TCP 445/139), nmbd (NetBIOS-Namen, UDP 137/138), winbindd (Domänenbenutzer) · Debian: smbd/nmbd · Red Hat: smb/nmb"
+  - t: "Dateien"
+    v: "/etc/samba/smb.conf · [global], [homes], [printers], [freigabe] · /var/log/samba/log.smbd, log.%m · /var/lib/samba/private/passdb.tdb"
+  - t: "Prüfen"
+    v: "testparm · testparm -s (ohne Rückfrage) · testparm -s --section-name daten · testparm --parameter-name 'read only' · Fehler: Error loading services."
+  - t: "Benutzer"
+    v: "smbpasswd -a lena (Unix-Konto muss existieren) · smbclient -L localhost -N · smbclient //localhost/daten -U lena"
+karten:
+  - f: "Welcher Samba-Dienst liefert Dateien und Drucker aus?"
+    a: ["smbd"]
+  - f: "Welcher Dienst beantwortet NetBIOS-Namensanfragen?"
+    a: ["nmbd"]
+  - f: "Wie heißt die Hauptkonfiguration von Samba?"
+    a: ["/etc/samba/smb.conf", "smb.conf"]
+  - f: "Mit welchem Programm prüfst du smb.conf auf Fehler?"
+    a: ["testparm"]
+  - f: "Welcher Befehl legt lena in der Samba-Benutzerdatenbank an?"
+    a: ["smbpasswd -a lena"]
+  - f: "Auf welchem TCP-Port spricht SMB ohne NetBIOS?"
+    a: ["445"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Die Werkstatt tauscht Aufträge und Zeichnungen bisher per USB-Stick. Lena will die Ordner unter /srv/daten von den Windows-Rechnern und vom Laptop aus öffnen, die Öffnungszeiten und die Preisliste sollen alle im Labor ohne Anmeldung sehen. **Deine Mission: Installiere Samba auf werkstatt, richte die ersten beiden Freigaben ein und lege lena als Samba-Benutzerin an.** Lernziel 209.1.
+
+## Samba im Überblick
+
+<Karte nr={1} titel="Drei Dienste, ein Protokoll">
+**SMB** (Server Message Block, früher auch CIFS genannt) ist das Protokoll, mit dem Windows Dateien und Drucker im Netz teilt. **Samba** spricht SMB auf Linux, als einfacher Dateiserver, als Mitglied einer Active-Directory-Domäne oder selbst als Domänencontroller.
+
+| Dienst | Aufgabe | Ports |
+|---|---|---|
+| **smbd** | Dateien, Drucker, Anmeldung | TCP 445 (SMB direkt), TCP 139 (SMB über NetBIOS) |
+| **nmbd** | NetBIOS-Namen und Netzwerkumgebung | UDP 137 (Namen), UDP 138 (Datagramme) |
+| **winbindd** | Benutzer und Gruppen einer Domäne für Linux sichtbar machen | – |
+| **samba** | Active-Directory-Domänencontroller (samba-ad-dc) | 53, 88, 389, 445 … |
+
+Debian packt den Server in **samba**, die Werkzeuge testparm, smbpasswd und net in **samba-common-bin**, den Client in **smbclient**. Red Hat nennt die Pakete samba, samba-common-tools und **samba-client**, und die Dienste heißen dort **smb** und **nmb** statt smbd und nmbd.
+
+Die ganze Konfiguration steht in **/etc/samba/smb.conf**. Protokolle landen in **/var/log/samba**, je Dienst (`log.smbd`) und mit `log file = /var/log/samba/log.%m` je Client-Rechner.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Dienste" fragen={[
+  { frage: 'Ein Windows-Rechner findet werkstatt in der Netzwerkumgebung nicht mehr, Zugriffe über \\\\192.168.1.23\\daten gehen aber. Welcher Dienst ist wahrscheinlich ausgefallen?', richtig: 'nmbd', falsch: ['smbd', 'winbindd'], erklaerung: 'nmbd beantwortet NetBIOS-Namen und hält die Liste der Rechner. Dateien liefert smbd, und das läuft ja.' },
+  { frage: 'Wie heißt der Dienst für die Dateifreigaben auf AlmaLinux?', richtig: 'smb', falsch: ['smbd', 'samba-ad-dc'], erklaerung: 'Debian: systemctl restart smbd. Red Hat: systemctl restart smb, das Programm heißt trotzdem /usr/sbin/smbd.' },
+]} />
+
+## Die smb.conf
+
+<Karte nr={2} titel="Abschnitte und Parameter">
+smb.conf ist wie eine INI-Datei aufgebaut. Jeder Abschnitt in eckigen Klammern ist eine Freigabe, drei Namen sind besonders:
+
+| Abschnitt | Bedeutung |
+|---|---|
+| `[global]` | Einstellungen für den ganzen Server und Vorgaben für alle Freigaben |
+| `[homes]` | jeder Benutzer bekommt sein Heimatverzeichnis als Freigabe mit seinem Namen |
+| `[printers]` | alle Drucker aus CUPS |
+
+```
+[global]
+   workgroup = LAB
+   server string = Werkstatt
+   security = user
+   map to guest = bad user
+
+[daten]
+   comment = Aufträge und Zeichnungen
+   path = /srv/daten
+   valid users = @werkstatt
+   read only = no
+
+[oeffentlich]
+   path = /srv/oeffentlich
+   guest ok = yes
+```
+
+Groß- und Kleinschreibung und Leerzeichen in Parameternamen sind egal, `readonly`, `read only` und `Read Only` meinen dasselbe. Viele Parameter haben Gegenstücke: `writable = yes` ist dasselbe wie `read only = no`, `public = yes` dasselbe wie `guest ok = yes`. Ohne `read only = no` ist jede Freigabe nur lesbar. Kommentare beginnen mit `#` oder `;`.
+
+**testparm** liest die Datei, meldet Fehler und gibt sie bereinigt aus: Vorgaben weggelassen, Synonyme vereinheitlicht, alphabetisch sortiert. `testparm -s` spart die Rückfrage vor der Ausgabe. Ein ungültiger Wert wie `read only = vielleicht` endet mit `Error loading services.` und Rückgabecode 1, und mit so einer Datei startet smbd nicht.
+
+smbd liest eine geänderte smb.conf für jede neue Verbindung, bestehende Verbindungen holen sie spätestens nach drei Minuten. Sofort für alle wirkt `smbcontrol smbd reload-config` oder `systemctl reload smbd`.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Parameter" aufgabe="Ordne jedem Parameter seine Wirkung zu." paare={[
+  { links: 'path', rechts: 'Verzeichnis, das die Freigabe zeigt' },
+  { links: 'read only = no', rechts: 'Schreiben erlaubt' },
+  { links: 'guest ok = yes', rechts: 'Zugriff ohne Anmeldung' },
+  { links: 'valid users', rechts: 'nur diese Benutzer und Gruppen dürfen hinein' },
+  { links: 'browseable = no', rechts: 'taucht in der Liste der Freigaben nicht auf' },
+  { links: 'workgroup', rechts: 'Arbeitsgruppe oder NetBIOS-Name der Domäne' },
+]} extra={['legt das Unix-Konto an']} />
+
+## Wer bist du?
+
+<Karte nr={3} titel="Samba-Benutzer und smbpasswd">
+Mit `security = user` (Standard) meldet sich jeder Client mit Benutzer und Passwort an. Samba prüft das Passwort aber nicht gegen /etc/shadow, denn Windows schickt keinen Klartext, sondern einen NT-Hash. Samba führt deshalb eine eigene Datenbank, bei `passdb backend = tdbsam` (Standard) in **/var/lib/samba/private/passdb.tdb**.
+
+```
+sudo smbpasswd -a lena     # anlegen, fragt zweimal nach dem Passwort
+smbpasswd                  # als lena: eigenes Samba-Passwort ändern
+sudo smbpasswd -x lena     # löschen
+```
+
+Jeder Samba-Benutzer braucht ein **Unix-Konto** mit demselben Namen, denn Dateien auf der Platte gehören Unix-Benutzern. Für niemand gibt smbpasswd `Failed to add entry for user niemand.` aus. Samba prüft also zweimal: erst die Regeln aus smb.conf, dann die Unix-Rechte des Benutzers auf dem Verzeichnis.
+
+Wer sich mit einem unbekannten Namen anmeldet, wird bei `map to guest = bad user` (Debian-Vorgabe) zum Gast und sieht, was `guest ok = yes` freigibt. Der Gast arbeitet als Unix-Benutzer **nobody** (`guest account`).
+
+Testen lässt sich das ohne Windows mit **smbclient**: `smbclient -L localhost -N` listet die Freigaben ohne Passwort (`-N`), `smbclient //localhost/daten -U lena` öffnet eine Sitzung mit `ls`, `get` und `put`.
+</Karte>
+
+<Merke>smbd liefert Dateien, nmbd Namen. Alles steht in /etc/samba/smb.conf, testparm prüft sie. Ohne read only = no ist jede Freigabe nur lesbar. Samba-Benutzer brauchen ein Unix-Konto und ein eigenes Passwort aus smbpasswd -a.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: Benutzer" fragen={[
+  { frage: 'Lena kann sich mit ihrem Linux-Passwort nicht an der Freigabe anmelden, obwohl sie in valid users steht. Was fehlt am wahrscheinlichsten?', richtig: 'Ein Eintrag in der Samba-Datenbank mit smbpasswd -a lena', falsch: ['Ein Neustart von nmbd, damit der Name bekannt wird', 'Die Zeile security = share im Abschnitt global'], erklaerung: 'Samba prüft Passwörter gegen passdb.tdb, nicht gegen /etc/shadow.' },
+  { frage: 'Was gibt testparm -s aus, wenn read only = vielleicht in smb.conf steht?', richtig: 'value is not boolean! und Error loading services., Rückgabecode 1', falsch: ['Eine Warnung, danach wird vielleicht als no gelesen', 'Nichts, Samba nimmt den Standardwert yes'], erklaerung: 'Ungültige Werte machen die ganze Datei unbrauchbar, smbd startet damit nicht.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Die erste Freigabe" aufgabe="Ergänze smb.conf und die Befehle. Nur die Gruppe werkstatt soll schreiben dürfen."
+  code={`[daten]
+   ___ = /srv/daten
+   valid users = ___werkstatt
+   read only = ___
+
+$ ___ -s
+$ sudo smbpasswd ___ lena
+$ smbclient ___ localhost -N`}
+  luecken={[
+    { loesungen: ['path'] },
+    { loesungen: ['@', '+'] },
+    { loesungen: ['no'] },
+    { loesungen: ['testparm'] },
+    { loesungen: ['-a'] },
+    { loesungen: ['-L'] },
+  ]} />
+
+<Terminal id="erste" titel="Terminal: Samba auf werkstatt" welt={{ freigabe: { daten: true } }} aufgaben={[
+  { text: 'Installiere den Samba-Server.', zustand: 'samba:installiert && samba:laeuft' },
+  { text: 'Lass dir die Konfiguration nach der Installation von testparm ausgeben.', befehl: '^testparm', frage: 'Welche Serverrolle meldet testparm?', antwort: ['ROLE_STANDALONE', 'standalone server', 'standalone'] },
+  { text: 'Richte die Freigabe <code>daten</code> für <code>/srv/daten</code> ein: lesen und schreiben, aber nur für die Gruppe werkstatt.', zustand: 'samba:konf-ok && samba:param:daten:path=/srv/daten && samba:param:daten:read only=No && samba:param:daten:valid users~@werkstatt' },
+  { text: 'Lege lena als Samba-Benutzerin mit dem Passwort <code>geheim</code> an.', zustand: 'smbuser:lena=aktiv && smb(u=lena/geheim):daten=schreiben' },
+  { text: 'Richte die Freigabe <code>oeffentlich</code> für <code>/srv/oeffentlich</code> ein, die alle ohne Anmeldung lesen dürfen.', zustand: 'samba:konf-ok && smb:oeffentlich=lesen && smb(u=lena/geheim):daten=schreiben' },
+  { text: 'Installiere den Client und lass dir als Gast die Liste der Freigaben auf werkstatt zeigen.', befehl: '^smbclient (-N -L|-L) \\S+( -N)?$', frage: 'Welche Freigabe außer daten, oeffentlich und IPC$ bietet der Server noch an?', antwort: ['print$', 'print'] },
+]} />
+
+<Labor id="labor" titel="Labor: Samba auf einer VM"
+  aufgabe="Installiere Samba auf einer Debian-VM, gib /srv/daten frei und greif als lena darauf zu. Füge die Ausgabe ein."
+  befehl={"sudo apt install -y samba smbclient\nsudo mkdir -p /srv/daten && sudo chown lena /srv/daten\nprintf '[daten]\\n   path = /srv/daten\\n   valid users = lena\\n   read only = no\\n' | sudo tee -a /etc/samba/smb.conf\ntestparm -s --section-name daten\nsudo smbpasswd -a lena\nsmbclient //localhost/daten -U lena -c 'put /etc/hostname test.txt; ls'"}
+  muster={["path = /srv/daten", "putting file", "test\\.txt"]}
+  erfolg="testparm zeigt die Freigabe, smbclient legt die Datei an und listet sie." />
+
+<Hinweis titel="Prüfungstipp">
+209.1 nennt smbd, nmbd, winbindd, testparm, smbpasswd, smbclient, smbstatus, smbcontrol, nmblookup, net, samba-tool, mount.cifs sowie /etc/samba und /var/log/samba. Merk dir, welcher Dienst was tut, welche Ports SMB braucht und dass Samba ein eigenes Passwort führt. In den Lernzielen 5.0 (Entwurf) fallen nmblookup und die Freigabesicherheit weg.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welche Ports musst du in der Firewall öffnen, damit Windows-Clients die Dateien auf werkstatt nutzen können?', richtig: 'TCP 445, für ältere Clients zusätzlich TCP 139 und UDP 137 und 138', falsch: ['TCP 2049 und UDP 111 für den Portmapper', 'TCP 389 und 636 für die Anmeldung über LDAP'], erklaerung: '2049 und 111 gehören zu NFS, 389 und 636 zu LDAP.' },
+  { frage: 'Du hast in smb.conf eine neue Freigabe angelegt. Was brauchen neue Verbindungen, damit sie sie sehen?', richtig: 'Nichts, jede neue Verbindung liest die geänderte smb.conf', falsch: ['Einen Neustart von smbd mit systemctl restart', 'Einen Aufruf von testparm -s, der die Datei übernimmt'], erklaerung: 'smbcontrol smbd reload-config oder systemctl reload smbd hilft bestehenden Verbindungen. testparm ändert nichts.' },
+  { frage: 'Wie heißen die Samba-Dienste auf Red Hat und AlmaLinux?', richtig: 'smb und nmb', falsch: ['smbd und nmbd wie auf Debian', 'samba und samba-nmbd'], erklaerung: 'Die Programme heißen trotzdem /usr/sbin/smbd und /usr/sbin/nmbd.' },
+]} />

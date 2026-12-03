@@ -3903,5 +3903,125 @@
   "antworten": [
    "/etc/nginx/sites-enabled/shop:14"
   ]
+ },
+ "l2-10-1/erste": {
+  "befehle": [
+   "sudo apt install -y samba",
+   "testparm -s",
+   "printf '\\n[daten]\\n   path = /srv/daten\\n   valid users = @werkstatt\\n   read only = no\\n' | sudo tee -a /etc/samba/smb.conf",
+   "printf 'geheim\\ngeheim\\n' | sudo smbpasswd -a -s lena",
+   "printf '\\n[oeffentlich]\\n   path = /srv/oeffentlich\\n   guest ok = yes\\n' | sudo tee -a /etc/samba/smb.conf",
+   "sudo apt install -y smbclient",
+   "smbclient -L localhost -N"
+  ],
+  "antworten": [
+   "ROLE_STANDALONE",
+   "print$"
+  ]
+ },
+ "l2-10-2/rechte": {
+  "befehle": [
+   "sudo smbstatus",
+   "printf 'buero\\nbuero\\n' | sudo smbpasswd -a -s anna",
+   "sudo sed -i 's/^   valid users = @werkstatt$/   valid users = @werkstatt anna\\n   read list = anna\\n   force group = werkstatt/' /etc/samba/smb.conf",
+   "printf '\\n[homes]\\n   browseable = no\\n   read only = no\\n   valid users = %S\\n' | sudo tee -a /etc/samba/smb.conf",
+   "sudo sed -i 's/^\\[global\\]$/[global]\\n   hosts allow = 127.0.0.1 192.168.1.0\\/24/' /etc/samba/smb.conf",
+   "testparm -s",
+   "sudo smbpasswd -d max",
+   "sudo smbcontrol smbd kill-client-ip 192.168.1.41",
+   "sudo pdbedit -L"
+  ],
+  "antworten": [
+   "max 192.168.1.41",
+   "lena max anna"
+  ]
+ },
+ "l2-10-3/client": {
+  "befehle": [
+   "smbclient -L srv1 -N",
+   "nmblookup srv1",
+   "smbclient //srv1/scans -U lena%geheim -c 'get lieferschein-4711.pdf'",
+   "sudo mkdir -p /mnt/handbuecher /mnt/scans",
+   "sudo mount -t cifs //srv1/handbuecher /mnt/handbuecher -o guest",
+   "printf 'username=lena\\npassword=geheim\\n' | sudo tee /root/.smbcred",
+   "sudo chmod 600 /root/.smbcred",
+   "echo '//srv1/scans /mnt/scans cifs credentials=/root/.smbcred,uid=lena,_netdev 0 0' | sudo tee -a /etc/fstab",
+   "sudo mount -a",
+   "smbclient //srv1/scans -U lena%geheim -c ls"
+  ],
+  "antworten": [
+   "handbuecher",
+   "192.168.1.10",
+   "D"
+  ]
+ },
+ "l2-10-4/domaene": {
+  "befehle": [
+   "sudo sed -i 's/^   workgroup = WORKGROUP$/   workgroup = LAB\\n   realm = LAB.EXAMPLE.ORG\\n   security = ads\\n   idmap config * : backend = tdb\\n   idmap config * : range = 3000-7999\\n   idmap config LAB : backend = rid\\n   idmap config LAB : range = 10000-999999/' /etc/samba/smb.conf",
+   "testparm -s",
+   "sudo net ads join -U administrator%Pa55w.rd",
+   "sudo systemctl restart smbd winbind",
+   "wbinfo -u",
+   "wbinfo -t",
+   "sudo sed -i 's/^passwd:.*/passwd:         files winbind/;s/^group:.*/group:          files winbind/' /etc/nsswitch.conf",
+   "getent passwd 'LAB\\anna'",
+   "samba-tool user create jonas 'Start2026!' -H ldap://dc1.lab.example.org -U administrator%Pa55w.rd",
+   "samba-tool group addmembers lager jonas -H ldap://dc1.lab.example.org -U administrator%Pa55w.rd"
+  ],
+  "antworten": [
+   "anna tom",
+   "11104"
+  ]
+ },
+ "l2-10-5/exporte": {
+  "befehle": [
+   "rpcinfo -p",
+   "sudo mkdir -p /srv/projekte /srv/ablage",
+   "echo '/srv/projekte 192.168.1.0/24(rw,sync,no_subtree_check) 192.168.1.40(ro,sync,no_subtree_check)' | sudo tee -a /etc/exports",
+   "echo '/srv/ablage *(rw,sync,no_subtree_check,all_squash,anonuid=1100,anongid=1100)' | sudo tee -a /etc/exports",
+   "sudo exportfs -ra",
+   "showmount -e localhost",
+   "echo 'rpcbind mountd: ALL' | sudo tee -a /etc/hosts.deny",
+   "echo 'rpcbind mountd: 192.168.1.0/24 127.0.0.1' | sudo tee -a /etc/hosts.allow",
+   "sudo exportfs -u 192.168.1.40:/srv/projekte"
+  ],
+  "antworten": [
+   "20048",
+   "(everyone)"
+  ]
+ },
+ "l2-10-6/nfsclient": {
+  "befehle": [
+   "showmount -e srv1",
+   "sudo mkdir -p /mnt/archiv /mnt/home",
+   "sudo mount -t nfs -o ro srv1:/export/archiv /mnt/archiv",
+   "echo 'srv1:/export/home /mnt/home nfs4 rw,soft,_netdev 0 0' | sudo tee -a /etc/fstab",
+   "sudo mount -a",
+   "grep archiv /proc/mounts",
+   "echo hallo > /mnt/home/lena/werkstatt.txt",
+   "sudo umount /mnt/home",
+   "nfsstat -c"
+  ],
+  "antworten": [
+   "192.168.1.23",
+   "4.2",
+   "-m"
+  ]
+ },
+ "l2-10-boss/inventur": {
+  "befehle": [
+   "testparm -s",
+   "sudo sed -i 's#path = /srv/date$#path = /srv/daten#;s/read only = vielleicht/read only = no/' /etc/samba/smb.conf",
+   "sudo sed -i 's/^\\[inventur\\]$/[inventur]\\n   force group = werkstatt/' /etc/samba/smb.conf",
+   "sudo systemctl start smbd",
+   "printf 'zaehlen\\nzaehlen\\n' | sudo smbpasswd -a -s anna",
+   "sudo sed -i 's#192.168.1.0/24 (rw#192.168.1.0/24(rw#;s/,no_root_squash//' /etc/exports",
+   "sudo exportfs -ra",
+   "sudo sed -i 's#export/archive#export/archiv#' /etc/fstab",
+   "sudo mount -a"
+  ],
+  "antworten": [
+   "vielleicht"
+  ]
  }
 }

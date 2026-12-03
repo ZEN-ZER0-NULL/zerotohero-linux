@@ -1,0 +1,187 @@
+---
+id: l2-10-4
+checks:
+  - id: k1
+  - id: zuordnung
+  - id: k2
+  - id: luecke
+  - id: domaene
+  - id: labor
+    hardware: true
+  - id: k3
+spick:
+  - t: "smb.conf"
+    v: "workgroup = LAB · realm = LAB.EXAMPLE.ORG · security = ads · idmap config * : backend = tdb · idmap config * : range = 3000-7999 · idmap config LAB : backend = rid · idmap config LAB : range = 10000-999999 · template shell · template homedir"
+  - t: "Beitreten"
+    v: "net ads join -U administrator · net ads testjoin · net ads info · net ads leave -U administrator · systemctl restart smbd winbind"
+  - t: "winbind"
+    v: "wbinfo -u · wbinfo -g · wbinfo -t · wbinfo -i 'LAB\\anna' · /etc/nsswitch.conf: passwd: files winbind · getent passwd 'LAB\\anna' · Pakete winbind, libnss-winbind, libpam-winbind"
+  - t: "samba-tool"
+    v: "samba-tool user list|create|setpassword|delete · samba-tool group list|addmembers|listmembers · -H ldap://dc1 -U administrator · samba-tool domain level show"
+karten:
+  - f: "Welcher Wert für security macht Samba zum Mitglied einer Active-Directory-Domäne?"
+    a: ["ads", "security = ads"]
+  - f: "Mit welchem Befehl tritt werkstatt der Domäne bei?"
+    a: ["net ads join -U administrator", "net ads join"]
+  - f: "Welcher Dienst macht Domänenbenutzer für Linux sichtbar?"
+    a: ["winbindd", "winbind"]
+  - f: "Welcher Befehl listet alle Benutzer der Domäne über winbind?"
+    a: ["wbinfo -u"]
+  - f: "In welcher Datei trägst du winbind als Quelle für Benutzer ein?"
+    a: ["/etc/nsswitch.conf", "nsswitch.conf"]
+  - f: "Mit welchem Werkzeug verwaltest du Benutzer auf einem Samba-Domänencontroller?"
+    a: ["samba-tool"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Zuordnung from '../components/Zuordnung.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+Das Büro bekommt eine eigene Domäne: dc1 (192.168.1.5) ist ein Samba-Domänencontroller für lab.example.org, auf dem Anna und Tom ihre Konten haben. Statt auf werkstatt für jeden Bürobenutzer ein zweites Passwort zu pflegen, soll werkstatt Mitglied der Domäne werden. **Deine Mission: Mach werkstatt zum Mitglied der Domäne LAB, bring winbind zum Laufen und leg auf dc1 einen neuen Benutzer an.** Lernziel 209.1.
+
+## Domäne statt Einzelserver
+
+<Karte nr={1} titel="Rollen und Kerberos">
+Samba kennt drei Rollen (`server role`):
+
+| Rolle | Wer prüft Passwörter? |
+|---|---|
+| `standalone server` | Samba selbst (`security = user`, Mission 10.1) |
+| `member server` | ein Domänencontroller (`security = ads` für Active Directory) |
+| `active directory domain controller` | Samba ist selbst der DC, eingerichtet mit `samba-tool domain provision`, Dienst samba-ad-dc |
+
+Ein Mitglied meldet Benutzer über **Kerberos** am DC an. Dafür braucht es:
+
+- **realm** in smb.conf: der Kerberos-Bereich in Großbuchstaben, meist der DNS-Name der Domäne (`LAB.EXAMPLE.ORG`)
+- **workgroup**: der kurze NetBIOS-Name der Domäne (`LAB`)
+- funktionierendes DNS: der DC muss als Nameserver eingetragen sein, damit die SRV-Einträge `_ldap._tcp` und `_kerberos._tcp` gefunden werden
+- eine Uhr, die höchstens fünf Minuten vom DC abweicht, sonst lehnt Kerberos ab
+
+```
+[global]
+   workgroup = LAB
+   realm = LAB.EXAMPLE.ORG
+   security = ads
+```
+
+Mit `security = ads`, aber ohne `realm` meldet testparm einen Fehler und Rückgabecode 1.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Rollen" fragen={[
+  { frage: 'Was steht bei einem Mitglied einer AD-Domäne in realm?', richtig: 'Der Kerberos-Bereich, meist der DNS-Name der Domäne in Großbuchstaben', falsch: ['Der NetBIOS-Name des Servers, höchstens 15 Zeichen', 'Die Adresse des Domänencontrollers'], erklaerung: 'Den kurzen NetBIOS-Namen der Domäne trägt workgroup.' },
+  { frage: 'net ads join scheitert mit „Clock skew too great“. Was ist los?', richtig: 'Die Uhr von werkstatt weicht zu weit von der des DC ab', falsch: ['Der Benutzer administrator hat ein abgelaufenes Passwort', 'Der DC spricht nur SMB1'], erklaerung: 'Kerberos erlaubt höchstens fünf Minuten Abweichung. Abhilfe: chrony oder ntpd mit dem DC als Quelle.' },
+]} />
+
+## IDs für Domänenbenutzer
+
+<Karte nr={2} titel="idmap und winbind">
+Windows kennt Benutzer an ihrer **SID**, Linux an UID und GID. **winbindd** übersetzt zwischen beiden und liefert Domänenbenutzer an Linux. Wie die Nummern entstehen, legt **idmap** fest:
+
+```
+idmap config * : backend = tdb          # Standard für alles andere
+idmap config * : range = 3000-7999
+idmap config LAB : backend = rid        # LAB: UID aus dem RID der SID
+idmap config LAB : range = 10000-999999
+template shell = /bin/bash
+template homedir = /home/%D/%U
+```
+
+| Backend | UID entsteht aus |
+|---|---|
+| `tdb` | fortlaufend vergeben, nur auf diesem Rechner gültig |
+| `rid` | Bereichsanfang + RID (letzte Zahl der SID), auf allen Mitgliedern gleich |
+| `ad` | den Feldern uidNumber und gidNumber im AD (RFC 2307) |
+| `autorid` | automatisch für mehrere Domänen |
+
+Anna hat die SID `S-1-5-21-…-1104`, mit `rid` und dem Bereich ab 10000 bekommt sie also die UID 11104. Die Bereiche dürfen sich nicht überschneiden.
+
+Damit Linux die Benutzer sieht, gehört winbind in **/etc/nsswitch.conf** (Paket libnss-winbind): `passwd: files winbind` und `group: files winbind`. Für die Anmeldung an Linux selbst kommt pam_winbind aus libpam-winbind dazu (Lernziel 210.2). Domänenbenutzer heißen dann `LAB\anna`, das Trennzeichen legt `winbind separator` fest.
+</Karte>
+
+<Zuordnung id="zuordnung" titel="Zuordnung: Befehle" aufgabe="Ordne jedem Befehl seine Aufgabe zu." paare={[
+  { links: 'net ads join -U administrator', rechts: 'Rechnerkonto in der Domäne anlegen' },
+  { links: 'net ads testjoin', rechts: 'prüfen, ob das Rechnerkonto gültig ist' },
+  { links: 'wbinfo -u', rechts: 'Benutzer der Domäne über winbind auflisten' },
+  { links: 'wbinfo -t', rechts: 'Vertrauensstellung zum DC prüfen' },
+  { links: 'getent passwd LAB\\anna', rechts: 'Domänenbenutzer über NSS abfragen' },
+  { links: 'samba-tool user create', rechts: 'Benutzer auf dem DC anlegen' },
+]} extra={['Samba-Passwort lokal setzen']} />
+
+## Beitreten und verwalten
+
+<Karte nr={3} titel="net ads und samba-tool">
+**net** ist das Werkzeug für alles rund um Domänen. Die erste Silbe nennt die Art: `net ads` für Active Directory, `net rpc` für ältere Domänen und Windows-RPC.
+
+```
+sudo net ads join -U administrator    # fragt nach dem Passwort, legt das Rechnerkonto an
+sudo net ads testjoin                 # Join is OK
+net ads info                          # DC, Realm, Zeit
+sudo systemctl restart smbd winbind
+wbinfo -u                             # LAB\administrator, LAB\anna, …
+getent passwd 'LAB\anna'
+```
+
+Auf dem DC und von jedem Rechner mit Zugang verwaltet **samba-tool** die Domäne:
+
+```
+samba-tool user list -H ldap://dc1.lab.example.org -U administrator
+samba-tool user create jonas -H ldap://dc1… -U administrator
+samba-tool group addmembers lager jonas -H ldap://dc1… -U administrator
+samba-tool domain level show
+```
+
+Auf dem DC selbst entfällt `-H`, samba-tool liest dann direkt die lokale Datenbank (sam.ldb).
+</Karte>
+
+<Merke>Mitglied werden: workgroup, realm in Großbuchstaben, security = ads, idmap-Bereiche, dann net ads join -U administrator und winbind starten. wbinfo fragt winbind, getent fragt NSS, also erst nach dem Eintrag in nsswitch.conf. samba-tool verwaltet den DC.</Merke>
+
+<Quiz id="k2" titel="Kurzcheck: winbind" fragen={[
+  { frage: 'wbinfo -u zeigt die Domänenbenutzer, getent passwd \'LAB\\anna\' findet aber nichts. Was fehlt?', richtig: 'winbind als Quelle in /etc/nsswitch.conf', falsch: ['Ein weiterer Aufruf von net ads join', 'Der Eintrag anna in der Samba-Datenbank mit smbpasswd -a'], erklaerung: 'wbinfo spricht direkt mit winbindd, getent geht über NSS und damit über nsswitch.conf.' },
+  { frage: 'idmap config LAB : backend = rid mit range = 10000-999999. Welche UID bekommt ein Benutzer mit dem RID 1105?', richtig: '11105', falsch: ['1105', '10000, alle Benutzer teilen sich den Anfang'], erklaerung: 'rid rechnet Bereichsanfang plus RID.' },
+]} />
+
+<Lueckentext id="luecke" titel="Lückentext: Mitglied werden" aufgabe="Ergänze smb.conf und die Befehle für den Beitritt zu LAB."
+  code={`[global]
+   workgroup = LAB
+   ___ = LAB.EXAMPLE.ORG
+   security = ___
+   idmap config LAB : backend = ___
+   idmap config LAB : range = 10000-999999
+
+$ sudo net ___ join -U administrator
+$ ___ -u`}
+  luecken={[
+    { loesungen: ['realm'] },
+    { loesungen: ['ads', 'ADS'] },
+    { loesungen: ['rid'] },
+    { loesungen: ['ads'] },
+    { loesungen: ['wbinfo'] },
+  ]} />
+
+<Terminal id="domaene" titel="Terminal: werkstatt in der Domäne" welt={{ freigabe: { ad: true } }} aufgaben={[
+  { text: 'Stell werkstatt in smb.conf auf ein Mitglied der AD-Domäne LAB (Realm LAB.EXAMPLE.ORG) um. Domänenbenutzer sollen ihre UID aus dem RID bekommen, im Bereich 10000 bis 999999, alles andere aus tdb im Bereich 3000 bis 7999.', zustand: 'samba:konf-ok && samba:param:global:workgroup=LAB && samba:param:global:realm=LAB.EXAMPLE.ORG && samba:param:global:security=ADS && samba:param:global:idmap config LAB : backend=rid && samba:param:global:idmap config LAB : range~^10000 *- *999999$ && samba:param:global:idmap config * : range~^3000 *- *7999$' },
+  { text: 'Tritt der Domäne als administrator bei (Passwort <code>Pa55w.rd</code>).', zustand: 'ad:mitglied' },
+  { text: 'Starte die Dienste so, dass Domänenbenutzer abgefragt werden können, und prüf die Vertrauensstellung zum DC.', befehl: '^wbinfo -t', frage: 'Welche Benutzer hat die Domäne außer administrator? (durch Leerzeichen getrennt)', antwort: ['anna tom', 'LAB\\anna LAB\\tom', 'tom anna'] },
+  { text: 'Mach die Domänenbenutzer für Linux sichtbar und frag anna über NSS ab.', befehl: "^(getent passwd|id) .*anna", frage: 'Welche UID hat LAB\\anna auf werkstatt?', antwort: ['11104'] },
+  { text: 'Lege auf dc1 den Benutzer <code>jonas</code> an (Passwort <code>Start2026!</code>) und nimm ihn in die Gruppe <code>lager</code> auf.', zustand: 'ad:benutzer:jonas && ad:gruppe:lager=jonas' },
+]} />
+
+<Labor id="labor" titel="Labor: Samba als DC und Mitglied"
+  aufgabe="Diese Übung braucht zwei VMs: eine als Samba-DC (samba-tool domain provision), die zweite als Mitglied. Füge die Ausgabe vom Mitglied ein."
+  befehl={"# auf dem Mitglied, nachdem smb.conf wie in der Mission steht und der DC als Nameserver eingetragen ist\nsudo net ads join -U administrator\nsudo net ads testjoin\nsudo systemctl restart smbd winbind\nwbinfo -t\nwbinfo -u\ngetent passwd 'LAB\\administrator'"}
+  muster={["Joined", "Join is OK", "succeeded"]}
+  erfolg="Der Beitritt klappt, testjoin und wbinfo -t bestätigen die Vertrauensstellung." />
+
+<Hinweis titel="Prüfungstipp">
+209.1 verlangt, Samba als Mitglied einer AD-Domäne einzurichten, und nennt winbindd, net und samba-tool. Rechne mit Fragen nach security = ads, realm, net ads join und dem Unterschied zwischen wbinfo und getent. Einen DC aufzusetzen gehört zu LPIC-3, nicht zu LPIC-2.
+</Hinweis>
+
+<Quiz id="k3" titel="Abschluss" fragen={[
+  { frage: 'Welche Paare gehören zusammen?', richtig: 'net ads für Active Directory, net rpc für ältere Domänen', falsch: ['net ads für Arbeitsgruppen, net rpc für Active Directory', 'net ads für Linux-Clients, net rpc für Windows-Clients'], erklaerung: 'net ads join tritt einer AD-Domäne bei, net rpc join einer NT4-Domäne.' },
+  { frage: 'Warum nimmt man für mehrere Mitglieder einer Domäne lieber idmap rid als idmap tdb?', richtig: 'rid berechnet die UID aus der SID, so hat ein Benutzer auf allen Servern dieselbe UID', falsch: ['tdb kann nur Gruppen abbilden, keine Benutzer', 'rid speichert die Zuordnung zentral auf dem DC'], erklaerung: 'tdb vergibt Nummern in der Reihenfolge des ersten Zugriffs, auf jedem Server anders.' },
+  { frage: 'Welcher Dienst muss auf einem Mitglied laufen, damit LAB\\anna Dateien besitzen kann?', richtig: 'winbindd', falsch: ['nmbd', 'samba-ad-dc'], erklaerung: 'winbindd liefert UID und GID für Domänenbenutzer. samba-ad-dc läuft nur auf dem DC.' },
+]} />

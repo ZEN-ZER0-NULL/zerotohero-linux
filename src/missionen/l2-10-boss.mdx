@@ -1,0 +1,29 @@
+---
+id: l2-10-boss
+checks:
+  - id: inventur
+spick:
+  - t: "Samba"
+    v: "testparm -s · systemctl start smbd · journalctl -u smbd · smbpasswd -a · force group · smbclient //localhost/FREIGABE -U BENUTZER"
+  - t: "NFS"
+    v: "/etc/exports: kein Leerzeichen vor ( · root_squash ist Standard · exportfs -ra · exportfs -v · showmount -e"
+  - t: "Client"
+    v: "showmount -e srv1 · /etc/fstab · mount -a · grep nfs /proc/mounts"
+---
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+
+Montag, 7 Uhr, Inventur. Bis Mittag zählen Lena, Max und Anna alle Regale und tragen die Zahlen in die Listen unter /srv/inventur ein, Anna vom Büro-PC per Samba, Max von max-pc per NFS. Max hat am Freitag „noch schnell alles vorbereitet“ und ist jetzt in Halle 2 ohne Netz. Samba startet nicht, die Aufträge sind weg, und die Archivdaten vom letzten Jahr fehlen auch. **Dein Bosskampf: Bring die Freigaben vor Beginn der Zählung in Ordnung.** Alles aus Topic 209.
+
+<Hinweis titel="Vorgehen">
+Die Aufgaben nennen nur das Ziel. Max hat smb.conf, /etc/exports und /etc/fstab geändert. Samba-Passwörter: lena geheim, max passwort. Anna (Unix-Konto anna) hat noch kein Samba-Konto, ihr Passwort soll zaehlen sein. Die Prüfungen kommen von max-pc (192.168.1.41) und aus dem Firmennetz (10.20.0.5).
+</Hinweis>
+
+<Terminal id="inventur" titel="Bosskampf: Die Inventur" welt={{ freigabe: { boss: true } }} aufgaben={[
+  { text: 'Finde heraus, warum smbd nicht startet.', befehl: '^(testparm|systemctl (start|status|restart) smbd|journalctl .*smbd)', auchFehler: true, frage: 'Welcher Wert in smb.conf ist ungültig?', antwort: ['vielleicht', 'read only = vielleicht'] },
+  { text: 'Samba soll laufen, und lena soll in daten wie vor dem Wochenende Aufträge lesen und schreiben können.', zustand: 'samba:laeuft && samba:konf-ok && smb(u=lena/geheim):daten/auftraege.csv=schreiben' },
+  { text: 'Anna soll in inventur zählen können: Zähllisten lesen und neue anlegen. Die Unix-Rechte von /srv/inventur bleiben, wie sie sind.', zustand: 'smb(u=anna/zaehlen):inventur=schreiben && smb(u=max/passwort):inventur=schreiben && modus:/srv/inventur=2770' },
+  { text: '/srv/projekte darf nur das Labornetz 192.168.1.0/24 per NFS beschreiben, sonst niemand einhängen.', zustand: 'nfs(von=192.168.1.41):/srv/projekte=rw && nfs(von=10.20.0.5):/srv/projekte=nein' },
+  { text: 'max-pc schreibt in /srv/inventur, aber root auf max-pc darf dort nicht als root arbeiten.', zustand: 'nfs(von=192.168.1.41):/srv/inventur=rw && nfsuid(von=192.168.1.41,uid=0):/srv/inventur=65534 && nfsuid(von=192.168.1.41,uid=1001):/srv/inventur=1001' },
+  { text: 'Das Archiv von srv1 soll wie in der fstab vorgesehen unter /mnt/archiv hängen, auch nach dem nächsten Neustart.', zustand: 'netzfstab:/mnt/archiv && nfsmount:/mnt/archiv~^srv1:/export/archiv ' },
+]} />
