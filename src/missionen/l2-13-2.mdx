@@ -1,0 +1,138 @@
+---
+id: l2-13-2
+checks:
+  - id: k1
+  - id: reihe
+  - id: luecke
+  - id: filter
+  - id: labor
+    hardware: true
+  - id: k2
+spick:
+  - t: "Regeln"
+    v: "-A anhängen · -I KETTE N einfügen · -D KETTE N oder Regel · -R ersetzen · -P Policy · -F leeren · -N/-X eigene Kette · -L -n -v --line-numbers · -S"
+  - t: "Bedingungen"
+    v: "-s/-d ADR · -i/-o SCHNITTSTELLE · -p tcp --dport 22 · -m multiport --dports 80,443 · -m conntrack --ctstate ESTABLISHED,RELATED · -p icmp --icmp-type echo-request · ! verneint"
+  - t: "Ziele"
+    v: "ACCEPT · DROP (still) · REJECT (Antwort, --reject-with) · LOG --log-prefix · RETURN · eigene Kette"
+  - t: "Sichern"
+    v: "iptables-save > datei · iptables-restore < datei · Debian: iptables-persistent, netfilter-persistent save → /etc/iptables/rules.v4, rules.v6 · Red Hat: iptables-services, /etc/sysconfig/iptables"
+karten:
+  - f: "Was unterscheidet DROP von REJECT?"
+    a: ["DROP verwirft still, REJECT schickt eine Fehlermeldung zurück"]
+  - f: "Welche Regel lässt Antworten auf eigene Verbindungen herein?"
+    a: ["-m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"]
+  - f: "Mit welchem Befehl speicherst du die laufenden Regeln in eine Datei?"
+    a: ["iptables-save", "iptables-save > /etc/iptables/rules.v4"]
+  - f: "Wo legt netfilter-persistent die IPv6-Regeln ab?"
+    a: ["/etc/iptables/rules.v6"]
+  - f: "Warum muss ip6tables ICMPv6 erlauben?"
+    a: ["Neighbor Discovery und Router Advertisements laufen über ICMPv6"]
+---
+import Karte from '../components/Karte.astro';
+import Merke from '../components/Merke.astro';
+import Quiz from '../components/Quiz.astro';
+import Hinweis from '../components/Hinweis.astro';
+import Terminal from '../components/Terminal.astro';
+import Labor from '../components/Labor.astro';
+import Reihenfolge from '../components/Reihenfolge.astro';
+import Lueckentext from '../components/Lueckentext.astro';
+
+werkstatt hängt mit Port 22 offen im Netz, und das auth.log ist voller Anmeldeversuche von 203.0.113.66. Bisher lässt INPUT alles herein. **Deine Mission: Bau für werkstatt einen Paketfilter, der nur erlaubt, was gebraucht wird, sperr den Angreifer, protokolliere den Rest und sorg dafür, dass die Regeln einen Neustart überleben, für IPv4 und IPv6.** Weiter mit Lernziel 212.1.
+
+## Erst erlauben, dann zumachen
+
+<Karte nr={1} titel="Eine Firewall für INPUT">
+Eine sichere Grundhaltung ist: alles verbieten, was nicht ausdrücklich erlaubt ist. Die Reihenfolge der Befehle zählt, sonst sperrst du dich über SSH selbst aus:
+
+```
+sudo iptables -A INPUT -i lo -j ACCEPT
+sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT
+sudo iptables -A INPUT -p icmp --icmp-type echo-request -j ACCEPT
+sudo iptables -P INPUT DROP
+```
+
+- **lo**: Dienste auf werkstatt reden über 127.0.0.1 miteinander.
+- **ESTABLISHED,RELATED**: Antworten auf Verbindungen, die werkstatt selbst aufgebaut hat (DNS, Updates), und dazugehörige ICMP-Fehler. Die ältere Schreibweise `-m state --state` tut dasselbe.
+- **Policy DROP** zuletzt. Die Policy gilt für alles, was keine Regel annimmt. Sie kann nur ACCEPT oder DROP sein.
+
+**DROP** verwirft still, der Absender wartet bis zum Timeout. **REJECT** antwortet sofort, standardmäßig mit ICMP port unreachable, für TCP auch mit `--reject-with tcp-reset`. **LOG** schreibt eine Kernelmeldung (dmesg, journalctl -k) und prüft dann die nächste Regel weiter.
+
+Ansehen: `iptables -L -n -v --line-numbers` zeigt Zähler und Nummern, `-n` spart die Namensauflösung. `iptables -S` zeigt die Regeln so, wie du sie eingeben würdest.
+
+Einfügen und löschen: `-I INPUT 1 …` setzt eine Regel an die Spitze. `-D INPUT 3` löscht Regel 3, `-D INPUT -s 203.0.113.66 -j DROP` die Regel mit genau diesen Angaben.
+</Karte>
+
+<Quiz id="k1" titel="Kurzcheck: Reihenfolge" fragen={[
+  { frage: 'Du setzt über SSH als Erstes iptables -P INPUT DROP. Was passiert?', richtig: 'Die SSH-Verbindung friert ein, weil auch ihre Pakete verworfen werden', falsch: ['Nichts, bestehende Verbindungen sind immer ausgenommen', 'iptables lehnt die Policy ab, solange keine Regel existiert'], erklaerung: 'Ohne Regel für ESTABLISHED oder Port 22 greift sofort die Policy.' },
+  { frage: 'In INPUT steht zuerst -p tcp --dport 22 -j ACCEPT, danach -s 203.0.113.66 -j DROP. Kommt 203.0.113.66 per SSH herein?', richtig: 'Ja, die erste passende Regel entscheidet', falsch: ['Nein, DROP hat immer Vorrang', 'Nein, Regeln mit -s werden zuerst geprüft'], erklaerung: 'Darum setzt man Sperren mit -I an den Anfang.' },
+]} />
+
+<Reihenfolge id="reihe" titel="Reihenfolge: Ohne Aussperren" aufgabe="Bring die Schritte über SSH in eine sichere Reihenfolge." schritte={[
+  'Loopback erlauben',
+  'ESTABLISHED,RELATED erlauben',
+  'Port 22 erlauben',
+  'Policy von INPUT auf DROP',
+  'Regeln mit netfilter-persistent save sichern',
+]} />
+
+## Dauerhaft und für IPv6
+
+<Karte nr={2} titel="Sichern, laden, ip6tables">
+Regeln leben nur im Kernel. Nach einem Neustart sind sie weg. Sichern und laden:
+
+```
+sudo sh -c 'iptables-save > /etc/iptables/rules.v4'
+sudo iptables-restore < /etc/iptables/rules.v4
+```
+
+iptables-restore ersetzt die Tabellen aus der Datei vollständig und auf einen Schlag. Jede Tabelle beginnt mit `*filter` oder `*nat` und endet mit `COMMIT`.
+
+Beim Start lädt auf **Debian** das Paket **iptables-persistent** (Dienst netfilter-persistent) die Dateien /etc/iptables/rules.v4 und rules.v6. `sudo netfilter-persistent save` schreibt beide. Auf **Red Hat** übernimmt das iptables-services mit /etc/sysconfig/iptables, üblich ist dort aber firewalld.
+
+**ip6tables** arbeitet genauso, nur mit IPv6-Adressen. Zwei Unterschiede: Das Protokoll heißt ipv6-icmp (icmpv6), und ohne ICMPv6 funktioniert IPv6 nicht, weil Neighbor Discovery und Router Advertisements darüber laufen. Eine IPv4-Firewall schützt IPv6 nicht. werkstatt hat 2001:db8:1::23 und ist darüber ungeschützt, solange ip6tables alles annimmt.
+</Karte>
+
+<Merke>Erst lo, ESTABLISHED,RELATED und die nötigen Dienste erlauben, dann -P INPUT DROP. Sperren mit -I an den Anfang. -L -n -v --line-numbers zum Ansehen, -D mit Nummer zum Löschen. iptables-save und iptables-restore, auf Debian netfilter-persistent save nach /etc/iptables/rules.v4 und rules.v6. ip6tables extra, ICMPv6 erlauben.</Merke>
+
+<Lueckentext id="luecke" titel="Lückentext: rules.v4" aufgabe="Ergänze die Datei, die iptables-restore lädt."
+  code={`*___
+:INPUT DROP [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+-A INPUT -i ___ -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p tcp -m tcp --___ 22 -j ACCEPT
+-A INPUT -j LOG --log-prefix "FW-DROP: "
+___`}
+  luecken={[
+    { loesungen: ['filter'] },
+    { loesungen: ['lo'] },
+    { loesungen: ['dport'] },
+    { loesungen: ['COMMIT'] },
+  ]} />
+
+<Terminal id="filter" titel="Terminal: Paketfilter für werkstatt" welt={{ schutz: {} }} aufgaben={[
+  { text: 'Sieh dir die Regeln mit Zählern, Nummern und ohne Namensauflösung an.', befehl: '^iptables (-[nvL]+ ){1,3}--line-numbers|^iptables --line-numbers', frage: 'Welche Policy hat INPUT?', antwort: ['ACCEPT'] },
+  { text: 'Bau die Firewall: Loopback, Antworten, SSH für alle und Ping erlauben, alles andere an INPUT verwerfen.', zustand: 'iptpolicy:filter:INPUT=DROP && fw(von=192.168.1.41,dport=22)=ACCEPT && fw(von=192.168.1.41,dport=80)=DROP && fw(ein=lo,von=127.0.0.1,an=127.0.0.1,dport=25)=ACCEPT && fw(von=192.168.1.41,proto=icmp,icmp=echo-request)=ACCEPT && fw(von=93.184.216.34,sport=443,dport=50000,status=ESTABLISHED)=ACCEPT' },
+  { text: 'Sperr 203.0.113.66 komplett, ohne andere Rechner auszusperren, und protokolliere alles, was am Ende verworfen wird, mit dem Präfix FW-DROP.', zustand: 'fw(von=203.0.113.66,dport=22)=DROP && fw(von=203.0.113.5,dport=22)=ACCEPT && ipt:filter:INPUT~-j LOG --log-prefix "?FW-DROP' },
+  { text: 'Installiere iptables-persistent und speichere die laufenden Regeln für den Start.', zustand: 'paket:iptables-persistent=an && iptdatei:/etc/iptables/rules.v4=aktuell' },
+  { text: 'Leere INPUT zur Probe mit -F und lade die gespeicherten Regeln mit iptables-restore zurück.', befehl: '^(iptables-restore|sh -c .?iptables-restore|netfilter-persistent (start|reload))', zustand: 'fw(von=203.0.113.66,dport=22)=DROP && iptpolicy:filter:INPUT=DROP' },
+  { text: 'Schütz auch die IPv6-Adresse: SSH und ICMPv6 erlauben, Loopback und Antworten herein, Rest verwerfen, und speichere beides.', zustand: 'ip6tpolicy:filter:INPUT=DROP && fw(v6=ja,von=2001:db8:1::41,an=2001:db8:1::23,dport=22)=ACCEPT && fw(v6=ja,von=2001:db8:1::41,an=2001:db8:1::23,dport=80)=DROP && fw(v6=ja,proto=ipv6-icmp,von=fe80::1,an=fe80::3e7c:3fff:fe1a:2b4d)=ACCEPT && iptdatei:/etc/iptables/rules.v6:v6=aktuell' },
+]} />
+
+<Labor id="labor" titel="Labor: Firewall in einer VM"
+  aufgabe="Bau in einer Debian-VM die Firewall aus der Mission, sichere sie mit netfilter-persistent und prüf nach einem Neustart, dass sie wieder geladen ist."
+  befehl={"sudo apt install -y iptables-persistent\nsudo iptables -A INPUT -i lo -j ACCEPT\nsudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\nsudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT\nsudo iptables -P INPUT DROP\nsudo netfilter-persistent save\nsudo reboot\n# danach:\nsudo iptables -S INPUT"}
+  muster={["-P INPUT DROP"]}
+  erfolg="Die Policy DROP und deine Regeln sind nach dem Neustart wieder da." />
+
+<Hinweis titel="Prüfungstipp">
+Die Lernziele nennen ausdrücklich iptables-save und iptables-restore, /etc/services und ip6tables. Port-Namen wie ssh oder http in `iptables -L` stammen aus /etc/services, mit -n siehst du die Nummern.
+</Hinweis>
+
+<Quiz id="k2" titel="Abschluss" fragen={[
+  { frage: 'Welche Ziele kann eine Policy haben?', richtig: 'Nur ACCEPT oder DROP', falsch: ['ACCEPT, DROP, REJECT und LOG', 'Jedes Ziel einschließlich eigener Ketten'], erklaerung: 'REJECT oder LOG als letzte Regel der Kette bauen den gewünschten Effekt nach.' },
+  { frage: 'Woher hat iptables -L ohne -n die Namen ssh und http?', richtig: 'Aus /etc/services', falsch: ['Aus /etc/protocols', 'Aus dem DNS'], erklaerung: '/etc/protocols liefert die Namen der Protokolle (tcp, icmp), das DNS die Rechnernamen.' },
+]} />

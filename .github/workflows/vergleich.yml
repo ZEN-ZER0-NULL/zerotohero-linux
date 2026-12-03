@@ -22,11 +22,11 @@ jobs:
           - system: debian-12
             simulator: debian
             image: debian:bookworm
-            installieren: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server sudo python3 iproute2 wpasupplicant rsync bind9 bind9-utils apache2 apache2-utils nginx squid openssl curl samba smbclient isc-dhcp-server radvd postfix dovecot-core dovecot-sieve >/dev/null
+            installieren: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server sudo python3 iproute2 wpasupplicant rsync bind9 bind9-utils apache2 apache2-utils nginx squid openssl curl samba smbclient isc-dhcp-server radvd postfix dovecot-core dovecot-sieve iptables >/dev/null
           - system: alma-9
             simulator: alma
             image: almalinux:9
-            installieren: dnf install -y -q openssh-server sudo python3 iproute wpa_supplicant rsync tar bind bind-utils httpd httpd-tools mod_ssl nginx squid openssl php samba samba-client dhcp-server radvd postfix dovecot dovecot-pigeonhole >/dev/null && (dnf install -y -q bind-dnssec-utils >/dev/null || true)
+            installieren: dnf install -y -q openssh-server sudo python3 iproute wpa_supplicant rsync tar bind bind-utils httpd httpd-tools mod_ssl nginx squid openssl php samba samba-client dhcp-server radvd postfix dovecot dovecot-pigeonhole iptables-nft >/dev/null && (dnf install -y -q bind-dnssec-utils >/dev/null || true)
     steps:
       - name: Code holen
         uses: actions/checkout@v7

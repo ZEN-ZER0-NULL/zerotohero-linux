@@ -4317,5 +4317,180 @@
   "antworten": [
    "maybe"
   ]
+ },
+ "l2-13-1/router": {
+  "befehle": [
+   "cat /proc/sys/net/ipv4/ip_forward",
+   "ip -br addr",
+   "echo 'net.ipv4.ip_forward = 1' | sudo tee /etc/sysctl.d/90-router.conf",
+   "sudo sysctl --system",
+   "sudo apt install -y iptables",
+   "sudo iptables -t nat -A POSTROUTING -s 10.20.0.0/16 -o enp0s31f6 -j MASQUERADE",
+   "sudo iptables -A FORWARD -i enp3s0 -o enp0s31f6 -s 10.20.0.0/16 -j ACCEPT",
+   "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
+   "sudo iptables -P FORWARD DROP",
+   "sudo iptables -t nat -A PREROUTING -i enp0s31f6 -p tcp --dport 8080 -j DNAT --to-destination 10.20.0.50:80",
+   "sudo iptables -A FORWARD -i enp0s31f6 -o enp3s0 -p tcp -d 10.20.0.50 --dport 80 -j ACCEPT",
+   "sudo iptables -t nat -L -n -v"
+  ],
+  "antworten": [
+   "0",
+   "PREROUTING"
+  ]
+ },
+ "l2-13-2/filter": {
+  "befehle": [
+   "sudo iptables -L -n -v --line-numbers",
+   "sudo iptables -A INPUT -i lo -j ACCEPT",
+   "sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
+   "sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT",
+   "sudo iptables -A INPUT -p icmp --icmp-type echo-request -j ACCEPT",
+   "sudo iptables -P INPUT DROP",
+   "sudo iptables -I INPUT 1 -s 203.0.113.66 -j DROP",
+   "sudo iptables -A INPUT -j LOG --log-prefix 'FW-DROP: '",
+   "sudo apt install -y iptables-persistent",
+   "sudo netfilter-persistent save",
+   "sudo iptables -F INPUT",
+   "sudo iptables-restore /etc/iptables/rules.v4",
+   "sudo ip6tables -A INPUT -i lo -j ACCEPT",
+   "sudo ip6tables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
+   "sudo ip6tables -A INPUT -p ipv6-icmp -j ACCEPT",
+   "sudo ip6tables -A INPUT -p tcp --dport 22 -j ACCEPT",
+   "sudo ip6tables -P INPUT DROP",
+   "sudo netfilter-persistent save"
+  ],
+  "antworten": [
+   "ACCEPT"
+  ]
+ },
+ "l2-13-3/vsftpd": {
+  "befehle": [
+   "sudo apt install -y vsftpd ftp",
+   "grep -v '^#' /etc/vsftpd.conf",
+   "sudo sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf",
+   "sudo systemctl restart vsftpd",
+   "printf 'user anonymous x\\nget LIESMICH.txt\\nbye\\n' | ftp -n localhost",
+   "sudo mkdir /srv/ftp/eingang",
+   "sudo chown ftp:ftp /srv/ftp/eingang",
+   "printf 'write_enable=YES\\nanon_upload_enable=YES\\n' | sudo tee -a /etc/vsftpd.conf",
+   "sudo systemctl restart vsftpd",
+   "printf 'chroot_local_user=YES\\nallow_writeable_chroot=YES\\npasv_min_port=40000\\npasv_max_port=40100\\n' | sudo tee -a /etc/vsftpd.conf",
+   "sudo systemctl restart vsftpd",
+   "sudo iptables -A INPUT -i lo -j ACCEPT",
+   "sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
+   "sudo iptables -A INPUT -p tcp -m multiport --dports 21,22 -j ACCEPT",
+   "sudo iptables -A INPUT -p tcp --dport 40000:40100 -j ACCEPT",
+   "sudo iptables -P INPUT DROP"
+  ],
+  "antworten": [
+   "NO"
+  ]
+ },
+ "l2-13-3/pure": {
+  "befehle": [
+   "sudo apt install -y pure-ftpd",
+   "systemctl status pure-ftpd",
+   "echo yes | sudo tee /etc/pure-ftpd/conf/ChrootEveryone",
+   "echo '40000 40100' | sudo tee /etc/pure-ftpd/conf/PassivePortRange",
+   "sudo systemctl restart pure-ftpd",
+   "echo no | sudo tee /etc/pure-ftpd/conf/NoAnonymous",
+   "echo yes | sudo tee /etc/pure-ftpd/conf/AnonymousCantUpload",
+   "sudo systemctl restart pure-ftpd"
+  ],
+  "antworten": [
+   "NoAnonymous"
+  ]
+ },
+ "l2-13-4/ssh": {
+  "befehle": [
+   "sudo install -d -m 700 -o max -g max /home/max/.ssh",
+   "sudo install -m 600 -o max -g max max_id_ed25519.pub /home/max/.ssh/authorized_keys",
+   "grep -i 'PermitRootLogin\\|PasswordAuthentication\\|Include' /etc/ssh/sshd_config",
+   "printf 'PermitRootLogin no\\nPasswordAuthentication no\\n' | sudo tee /etc/ssh/sshd_config.d/50-haertung.conf",
+   "sudo sshd -t",
+   "sudo systemctl reload ssh",
+   "sudo usermod -aG wartung max",
+   "echo 'AllowGroups wartung' | sudo tee -a /etc/ssh/sshd_config.d/50-haertung.conf",
+   "sudo sshd -t",
+   "sudo systemctl reload ssh",
+   "ssh -f -N -L 8080:localhost:80 lena@labor2",
+   "yes",
+   "Labor2026"
+  ],
+  "antworten": [
+   "prohibit-password"
+  ]
+ },
+ "l2-13-5/wache": {
+  "befehle": [
+   "sudo apt install -y nmap",
+   "nmap 192.168.1.23",
+   "nc 192.168.1.23 22",
+   "sudo grep 'Failed password' /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn",
+   "sudo apt install -y fail2ban",
+   "sudo fail2ban-client status sshd",
+   "printf '[DEFAULT]\\nbantime = 1h\\nmaxretry = 3\\nignoreip = 127.0.0.1/8 ::1 192.168.1.0/24\\n\\n[sshd]\\nenabled = true\\n' | sudo tee /etc/fail2ban/jail.local",
+   "sudo fail2ban-client reload",
+   "sudo fail2ban-client set sshd unbanip 192.168.1.41",
+   "sudo fail2ban-client set sshd banip 198.51.100.7",
+   "sudo iptables -L f2b-sshd -n"
+  ],
+  "antworten": [
+   "22",
+   "9.2p1",
+   "203.0.113.66",
+   "1"
+  ]
+ },
+ "l2-13-6/vpn": {
+  "befehle": [
+   "sudo apt install -y openvpn easy-rsa",
+   "sudo ls /etc/openvpn/easy-rsa/pki/issued",
+   "sudo openvpn --genkey secret /etc/openvpn/server/ta.key",
+   "printf 'port 1194\\nproto udp\\ndev tun\\nca /etc/openvpn/easy-rsa/pki/ca.crt\\ncert /etc/openvpn/easy-rsa/pki/issued/werkstatt.crt\\nkey /etc/openvpn/easy-rsa/pki/private/werkstatt.key\\ndh /etc/openvpn/easy-rsa/pki/dh.pem\\ntls-auth ta.key 0\\nserver 10.8.0.0 255.255.255.0\\npush \"route 192.168.1.0 255.255.255.0\"\\nkeepalive 10 120\\npersist-key\\npersist-tun\\n' | sudo tee /etc/openvpn/server/werkstatt.conf",
+   "sudo systemctl enable --now openvpn-server@werkstatt",
+   "cd /etc/openvpn/easy-rsa",
+   "sudo ./easyrsa build-client-full sabine nopass",
+   "yes",
+   "cd",
+   "mkdir vpn",
+   "sudo cp /etc/openvpn/easy-rsa/pki/ca.crt /etc/openvpn/easy-rsa/pki/issued/sabine.crt /etc/openvpn/easy-rsa/pki/private/sabine.key /etc/openvpn/server/ta.key vpn/",
+   "sudo chown lena: vpn/ca.crt vpn/sabine.crt vpn/sabine.key vpn/ta.key",
+   "printf 'client\\ndev tun\\nproto udp\\nremote werkstatt.lab.example.org 1194\\nnobind\\nca ca.crt\\ncert sabine.crt\\nkey sabine.key\\ntls-auth ta.key 1\\n' > vpn/sabine.ovpn",
+   "sudo iptables -A INPUT -i lo -j ACCEPT",
+   "sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
+   "sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT",
+   "sudo iptables -A INPUT -p udp --dport 1194 -j ACCEPT",
+   "sudo iptables -P INPUT DROP"
+  ],
+  "antworten": [
+   "max"
+  ]
+ },
+ "l2-13-boss/montag": {
+  "befehle": [
+   "cat freitag.txt",
+   "sudo iptables -L INPUT -n --line-numbers",
+   "sudo iptables -D INPUT -s 192.168.1.0/24 -j DROP",
+   "printf '[DEFAULT]\\nbantime  = 1h\\nmaxretry = 3\\nignoreip = 127.0.0.1/8 ::1 192.168.1.0/24\\n\\n[sshd]\\nenabled = true\\n' | sudo tee /etc/fail2ban/jail.local",
+   "sudo fail2ban-client reload",
+   "sudo fail2ban-client set sshd unbanip 192.168.1.41",
+   "sudo sed -i 's/maks/max/; s/PermitRootLogin yes/PermitRootLogin no/' /etc/ssh/sshd_config.d/50-haertung.conf",
+   "sudo sshd -t",
+   "sudo systemctl reload ssh",
+   "sudo journalctl -u vsftpd",
+   "sudo sed -i 's/^listen=YES/listen=NO/' /etc/vsftpd.conf",
+   "sudo systemctl restart vsftpd",
+   "sudo iptables -A INPUT -p tcp --dport 21 -j ACCEPT",
+   "sudo iptables -A INPUT -p tcp --dport 40000:40100 -j ACCEPT",
+   "sudo journalctl -u openvpn-server@werkstatt",
+   "sudo sed -i 's|/etc/openvpn/server/dh2048.pem|/etc/openvpn/easy-rsa/pki/dh.pem|' /etc/openvpn/server/werkstatt.conf",
+   "sudo systemctl restart openvpn-server@werkstatt",
+   "sudo iptables -A INPUT -p udp --dport 1194 -j ACCEPT",
+   "sudo netfilter-persistent save"
+  ],
+  "antworten": [
+   "192.168.1.0/24"
+  ]
  }
 }

@@ -345,7 +345,7 @@ function sshdDateien(w: Welt): [string, string][] {
   // Include steht oben: Was dort steht, gilt zuerst
   return [...inc.map((p) => [p, w.fs[p] ?? ''] as [string, string]), ['/etc/ssh/sshd_config', haupt]];
 }
-function sshdText(w: Welt) { return sshdDateien(w).map((x) => x[1]).join('\n'); }
+export function sshdText(w: Welt) { return sshdDateien(w).map((x) => x[1]).join('\n'); }
 // Werte prüfen wie sshd (servconf.c): Ja/Nein-Optionen, Zahlen, Zeiten, Ports, LogLevel, Chiffren, Match-Blöcke
 const SSHD_JANEIN = ['pubkeyauthentication', 'passwordauthentication', 'permitemptypasswords', 'kbdinteractiveauthentication', 'challengeresponseauthentication', 'usepam', 'x11forwarding', 'x11uselocalhost', 'printmotd', 'printlastlog', 'tcpkeepalive', 'strictmodes', 'hostbasedauthentication', 'ignorerhosts', 'compression', 'permituserenvironment', 'usedns', 'gssapiauthentication', 'kerberosauthentication', 'permittty', 'permituserrc', 'exposeauthinfo', 'disableforwarding'];
 const SSHD_JANEIN_MEHR: Record<string, string[]> = { permitrootlogin: ['yes', 'no', 'prohibit-password', 'without-password', 'forced-commands-only'], allowtcpforwarding: ['yes', 'no', 'all', 'local', 'remote'], allowagentforwarding: ['yes', 'no'], gatewayports: ['yes', 'no', 'clientspecified'], permittunnel: ['yes', 'no', 'point-to-point', 'ethernet'], compression: ['yes', 'no', 'delayed'], addressfamily: ['any', 'inet', 'inet6'], permituserenvironment: ['yes', 'no'] };
@@ -613,7 +613,7 @@ export function sicherBefehle(alt: Record<string, (w: Welt, a: string[], stdin: 
     const sshAus = sicherSockets(w).some((x) => x.s === 'WEG');
     return [...basis.filter((x) => !(sshAus && x.pid === 901)), ...extra];
   };
-  const dienst: Record<string, string> = { 22: 'ssh', 23: 'telnet', 25: 'smtp', 53: 'domain', 69: 'tftp', 80: 'http', 111: 'sunrpc', 443: 'https', 631: 'ipp', 5353: 'mdns', 8080: 'http-alt' };
+  const dienst: Record<string, string> = { 20: 'ftp-data', 21: 'ftp', 22: 'ssh', 110: 'pop3', 139: 'netbios-ssn', 143: 'imap', 389: 'ldap', 445: 'microsoft-ds', 587: 'submission', 993: 'imaps', 995: 'pop3s', 1194: 'openvpn', 2049: 'nfs', 3128: 'squid-http', 23: 'telnet', 25: 'smtp', 53: 'domain', 69: 'tftp', 80: 'http', 111: 'sunrpc', 443: 'https', 631: 'ipp', 5353: 'mdns', 8080: 'http-alt' };
   b.lsof = (w, a, _i, root) => {
     const r = root || w.root; const st = ss(w);
     const kopf = 'COMMAND    PID USER   FD   TYPE DEVICE SIZE/OFF    NODE NAME';
@@ -678,9 +678,9 @@ export function sicherBefehle(alt: Record<string, (w: Welt, a: string[], stdin: 
       if (!z.erreichbar && !z.lokal) return '';
       let offen: { port: number; p: string }[];
       if (z.lokal) {
-        const s = [{ p: 'tcp', s: 'LISTEN', l: '0.0.0.0:22' }, { p: 'tcp', s: 'LISTEN', l: '127.0.0.1:25' }, { p: 'tcp', s: 'LISTEN', l: '127.0.0.1:631' }, { p: 'udp', s: 'UNCONN', l: '0.0.0.0:5353' }, { p: 'udp', s: 'UNCONN', l: '127.0.0.1:323' }, ...sicherSockets(w)];
+        const s = [{ p: 'tcp', s: 'LISTEN', l: '0.0.0.0:22' }, { p: 'tcp', s: 'LISTEN', l: '127.0.0.1:25' }, { p: 'tcp', s: 'LISTEN', l: '127.0.0.1:631' }, { p: 'udp', s: 'UNCONN', l: '0.0.0.0:5353' }, { p: 'udp', s: 'UNCONN', l: '127.0.0.1:323' }, ...sicherSockets(w), ...alleExtraSockets(w)];
         const sshWeg = s.some((x) => x.s === 'WEG');
-        offen = s.filter((x) => x.s !== 'WEG' && !(sshWeg && x.l === '0.0.0.0:22') && (udp ? x.p === 'udp' : x.p === 'tcp') && (x.l.startsWith('0.0.0.0') || (ip.startsWith('127.') && x.l.startsWith('127.')))).map((x) => ({ port: Number(x.l.split(':').pop()), p: x.p }));
+        offen = s.filter((x) => x.s !== 'WEG' && !(sshWeg && x.l === '0.0.0.0:22') && (udp ? x.p === 'udp' : x.p === 'tcp') && (x.l.startsWith('0.0.0.0') || x.l.startsWith('*:') || x.l.startsWith('[::]:') || (ip.startsWith('127.') && x.l.startsWith('127.')))).map((x) => ({ port: Number(x.l.split(':').pop()), p: x.p }));
       } else offen = udp ? [] : z.ports.map((port) => ({ port, p: 'tcp' }));
       offen = offen.filter((o) => !ports || ports.includes(o.port)).filter((o, k, l) => l.findIndex((y) => y.port === o.port) === k).sort((x, y) => x.port - y.port);
       const gefiltert = !z.lokal && !ip.startsWith('192.168.');
