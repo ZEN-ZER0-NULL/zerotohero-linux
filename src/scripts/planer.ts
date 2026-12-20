@@ -30,6 +30,7 @@ export interface PlanEinstellungen {
   erledigt: string[];                                // von Hand abgehakte Wiederholungen
   basis?: Record<string, string>;                    // Ausgangsplan: Mission → Tag, an dem sie fertig sein soll (für Soll und Ist)
   basisAm?: string;                                  // Tag, an dem der Ausgangsplan festgehalten wurde
+  geaendert?: string;                                // letzte Änderung, ISO (für den Abgleich zwischen Geräten)
 }
 
 export const STANDARD: PlanEinstellungen = { ausgewaehlt: [], pruefungen: {}, tage: [1, 2, 3, 4, 5], minuten: 45, uhrzeit: '18:00', erledigt: [] };

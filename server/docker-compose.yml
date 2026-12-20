@@ -1,0 +1,19 @@
+# 0 to Hero – Linux mit eigenem Sync-Server. Anleitung: server/README.md
+# Läuft neben zerotohero-health auf demselben Rechner: eigener Name, eigener Port (8091 statt 8090), eigene Daten.
+services:
+  linux:
+    # Fertiges Image aus dem Repo (GitHub Actions baut es bei jeder Änderung auf main).
+    # Selbst bauen statt laden: die Zeile "image" auskommentieren und "build" einkommentieren.
+    image: ghcr.io/zen-zer0-null/zerotohero-linux:latest
+    # build:
+    #   context: ..
+    #   dockerfile: server/Dockerfile
+    container_name: zerotohero-linux
+    restart: unless-stopped
+    # Läuft nie als root. Die Kennung braucht Schreibrechte auf ./data (vorher: mkdir -p data).
+    user: "${LTH_UID:-1000}:${LTH_GID:-1000}"
+    ports:
+      # nur lokal erreichbar; nach außen über einen Reverse Proxy mit HTTPS oder Tailscale
+      - "127.0.0.1:${LTH_PORT:-8091}:8090"
+    volumes:
+      - ./data:/pb/pb_data

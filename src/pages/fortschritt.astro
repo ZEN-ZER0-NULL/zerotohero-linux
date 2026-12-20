@@ -19,6 +19,31 @@ const abzeichen = Object.values(dateien).map((d) => d.frontmatter?.abzeichen).fi
     <h2>Probeprüfungen</h2>
     <ul data-fs-proben><li class="leise">Noch keine Probeprüfung gemacht.</li></ul>
 
+    {import.meta.env.PUBLIC_SYNC === '1' && (
+      <section data-fs-sync>
+        <h2 id="abgleich">Abgleich mit diesem Server</h2>
+        <p>Angemeldet liegt dein Fortschritt zusätzlich auf diesem Server, der jede Nacht sichert. So lernst du auf mehreren Geräten mit demselben Stand. Beim ersten Anmelden werden der Stand im Browser und der auf dem Server zusammengeführt, verloren geht dabei nichts. Ein Konto bekommst du vom Betreiber dieses Servers.</p>
+        <form data-fs-login>
+          <label>E-Mail <input type="email" name="email" autocomplete="username" required /></label>
+          <label>Passwort <input type="password" name="passwort" autocomplete="current-password" required /></label>
+          <p><button class="knopf" type="submit">Anmelden</button></p>
+        </form>
+        <div data-fs-angemeldet hidden>
+          <p class="meldung" data-fs-sync-stand role="status"></p>
+          <p class="knopfreihe">
+            <button class="knopf" type="button" data-fs-sync-jetzt>Jetzt abgleichen</button>
+            <button class="knopf zweit" type="button" data-fs-abmelden>Abmelden</button>
+          </p>
+          <details>
+            <summary>Konto auf dem Server löschen</summary>
+            <p>Löscht dein Konto, deinen Lernstand und alle Antworten auf diesem Server. Der Stand in diesem Browser bleibt. Nach einer Löschung kann der Stand noch in den Backups des Servers liegen, bis sie ablaufen (Standard: 7 Nächte).</p>
+            <button class="knopf zweit" type="button" data-fs-konto-loeschen>Konto löschen</button>
+          </details>
+        </div>
+        <p class="meldung" data-fs-sync-meldung role="status"></p>
+      </section>
+    )}
+
     <h2 id="sichern">Fortschritt sichern</h2>
     <p>Dein Fortschritt liegt nur in diesem Browser. Er ist weg, wenn du die Websitedaten löschst, den Browser zurücksetzt oder in einem privaten Fenster lernst. Den Cache zu leeren schadet ihm nicht.</p>
     <p class="meldung" data-fs-sicher-stand role="status"></p>
@@ -55,6 +80,7 @@ const abzeichen = Object.values(dateien).map((d) => d.frontmatter?.abzeichen).fi
   import { ALLE_MISSIONEN, KAMPAGNEN, missionenVon } from '../data/kampagne';
   import { beiAenderung, exportCode, heute, importCode, laden, sicherungLaden, sicherungMerken, sicherungsDatei, speicherGeschuetzt, speicherOk, speicherSchuetzen, zuruecksetzen } from '../scripts/engine';
   import { datumLang, plus, wochentag } from '../scripts/planer';
+  import { abgleichen, abmelden, allesErneutHochladen, anmelden, kontoLoeschen, sitzung, SYNC_AN } from '../scripts/sync';
   const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
   function zeigen() {
     const z = laden();
@@ -121,11 +147,46 @@ const abzeichen = Object.values(dateien).map((d) => d.frontmatter?.abzeichen).fi
   $<HTMLInputElement>('[data-fs-datei-laden]').addEventListener('change', async (ev) => {
     const f = (ev.target as HTMLInputElement).files?.[0]; if (!f) return;
     const r = await sicherungLaden(await f.text());
+    if (r.ok) { allesErneutHochladen(); void abgleichen(); }
     const m = $('[data-fs-meldung]');
     m.textContent = r.ok ? 'Sicherung geladen.' : r.fehler!;
     m.className = `meldung ${r.ok ? 'gut' : 'fehler'}`;
     (ev.target as HTMLInputElement).value = '';
   });
+
+  // ---------- Abgleich ----------
+  function syncZeigen() {
+    if (!SYNC_AN) return;
+    const s = sitzung();
+    $('[data-fs-login]').hidden = !!s; $('[data-fs-angemeldet]').hidden = !s;
+    if (!s) return;
+    const st = $('[data-fs-sync-stand]');
+    const zeit = s.zuletzt ? new Date(s.zuletzt).toLocaleString('de-DE', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
+    st.textContent = `Angemeldet als ${s.email}. Zuletzt abgeglichen: ${zeit}.${s.fehler ? ` ${s.fehler}` : ''}`;
+    st.className = `meldung ${s.fehler ? 'warnung' : 'gut'}`;
+  }
+  if (SYNC_AN) {
+    syncZeigen();
+    window.addEventListener('lth:sync', syncZeigen);
+    $<HTMLFormElement>('[data-fs-login]').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const f = ev.target as HTMLFormElement; const m = $('[data-fs-sync-meldung]');
+      m.textContent = 'Melde an …'; m.className = 'meldung';
+      const r = await anmelden((f.elements.namedItem('email') as HTMLInputElement).value, (f.elements.namedItem('passwort') as HTMLInputElement).value);
+      m.textContent = r.ok ? 'Angemeldet und abgeglichen.' : r.fehler!; m.className = `meldung ${r.ok ? 'gut' : 'fehler'}`;
+      if (r.ok) f.reset();
+    });
+    $('[data-fs-sync-jetzt]').addEventListener('click', () => void abgleichen());
+    $('[data-fs-abmelden]').addEventListener('click', () => { abmelden(); $('[data-fs-sync-meldung]').textContent = 'Abgemeldet. Der Stand in diesem Browser bleibt.'; });
+    let sicherK = false;
+    $('[data-fs-konto-loeschen]').addEventListener('click', async () => {
+      const m = $('[data-fs-sync-meldung]');
+      if (!sicherK) { sicherK = true; $('[data-fs-konto-loeschen]').textContent = 'Wirklich löschen'; m.textContent = 'Noch einmal klicken zum Bestätigen. Das lässt sich nicht rückgängig machen.'; m.className = 'meldung warnung'; return; }
+      const ok = await kontoLoeschen();
+      m.textContent = ok ? 'Konto und Daten auf dem Server gelöscht. Der Stand in diesem Browser bleibt.' : 'Das Löschen hat nicht geklappt. Versuch es später noch einmal.';
+      m.className = `meldung ${ok ? 'gut' : 'fehler'}`;
+    });
+  }
 
   // ---------- Lernzeit: die letzten 8 Wochen ----------
   function lernzeit() {
@@ -170,13 +231,18 @@ const abzeichen = Object.values(dateien).map((d) => d.frontmatter?.abzeichen).fi
   $('[data-fs-reset]').addEventListener('click', () => {
     const m = $('[data-fs-reset-meldung]');
     if (!sicher) { sicher = true; $('[data-fs-reset]').textContent = 'Wirklich löschen'; m.textContent = 'Noch einmal klicken zum Bestätigen. Das lässt sich nicht rückgängig machen.'; m.className = 'meldung warnung'; return; }
-    zuruecksetzen(); sicher = false; $('[data-fs-reset]').textContent = 'Fortschritt löschen'; m.textContent = 'Fortschritt gelöscht.'; m.className = 'meldung gut';
+    const warAngemeldet = !!sitzung();
+    if (warAngemeldet) abmelden();
+    zuruecksetzen(); sicher = false; $('[data-fs-reset]').textContent = 'Fortschritt löschen'; m.textContent = warAngemeldet ? 'Fortschritt in diesem Browser gelöscht und vom Server abgemeldet. Auf dem Server liegt dein Stand weiter; dort löschst du ihn mit „Konto löschen“, nachdem du dich wieder angemeldet hast.' : 'Fortschritt gelöscht.'; m.className = 'meldung gut';
   });
 </script>
 
 <style>
   .seite { padding-top: 2rem; }
   .gross { font-size: 1.2rem; }
+  [data-fs-login] label { display: block; margin: 0.4rem 0; }
+  [data-fs-login] input { display: block; width: 100%; max-width: 24rem; font: inherit; padding: 0.4rem; background: var(--tief); color: var(--text); border: 1px solid var(--flaeche); border-radius: var(--radius-klein); }
+  .knopfreihe { display: flex; gap: 0.6rem; flex-wrap: wrap; }
   .datei-knopf { cursor: pointer; }
   .datei-knopf input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .datei-knopf:focus-within { outline: 2px solid var(--akzent); outline-offset: 2px; }

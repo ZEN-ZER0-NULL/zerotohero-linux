@@ -174,6 +174,8 @@ Statische Seite mit [Astro](https://astro.build) und MDX, ohne Server und ohne e
 | `src/scripts/engine.ts` | Fortschritt, Punkte, Wiederholsystem, Lernhistorie, Sicherung |
 | `src/scripts/protokoll.ts` | Antwortprotokoll im IndexedDB |
 | `src/scripts/schwaechen.ts` | Schwachstellen nach Lernziel |
+| `src/scripts/sync.ts`, `zusammenfuehren.ts` | Abgleich mit dem eigenen Sync-Server |
+| `server/` | Container, Datenbank-Schema und Anleitung für den Sync-Server |
 | `src/components/` | Prüfungsbausteine: Quiz, Terminal, Labor, Probe, Zuordnung, Reihenfolge, Lückentext, Logdiagnose |
 
 Die Seite wird über GitHub Actions automatisch auf GitHub Pages veröffentlicht.
@@ -183,6 +185,12 @@ Die Seite wird über GitHub Actions automatisch auf GitHub Pages veröffentlicht
 <summary><strong>Eigene Kopie betreiben</strong></summary>
 
 Repository forken, unter **Settings → Pages** als Quelle **GitHub Actions** wählen, fertig. Der Workflow setzt den Pfad der Seite selbst.
+</details>
+
+<details>
+<summary><strong>Selbst hosten mit Abgleich zwischen Geräten</strong></summary>
+
+Ein kleiner Container mit PocketBase liefert den Kurs aus und gleicht den Lernstand angemeldeter Personen ab, etwa zwischen Handy und PC. Läuft auch neben [zerotohero-health](https://github.com/ZEN-ZER0-NULL/zerotohero-health) auf demselben Rechner. Installation, Update, Backup und Wiederherstellen: [`server/README.md`](server/README.md).
 </details>
 
 ## Lizenz

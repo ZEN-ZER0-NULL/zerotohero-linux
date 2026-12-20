@@ -93,7 +93,7 @@ const dauerProMission = Object.fromEntries(Object.entries(quellen).map(([p, q]) 
     <footer class="fuss">
       <div class="huelle">
         <p class="leise klein">
-          {SEITE.name} ist kostenlos und ohne Anmeldung. Dein Fortschritt bleibt in deinem Browser.
+          {SEITE.name} ist kostenlos und ohne Anmeldung. {import.meta.env.PUBLIC_SYNC === '1' ? 'Dein Fortschritt bleibt in deinem Browser und, wenn du dich anmeldest, auf diesem Server.' : 'Dein Fortschritt bleibt in deinem Browser.'}
           Inhalte unter CC BY-SA 4.0, Code unter MIT. <a href={url('ueber')}>Über das Projekt</a> · <a href={url('sprung')}>Zu einer Mission springen</a>
           {SEITE.repo && <> · <a href={SEITE.repo}>Quellcode</a></>}
         </p>
@@ -133,6 +133,10 @@ const dauerProMission = Object.fromEntries(Object.entries(quellen).map(([p, q]) 
       }
       schuetzen();
       beiAenderung(schuetzen);
+
+      // Abgleich mit dem eigenen Server (nur im Container gebaut, siehe server/README.md)
+      import { syncStarten } from '../scripts/sync';
+      syncStarten();
 
       // Zahl der heute fälligen Wiederholungen neben "Wiederholen"
       import { heute, plusTage, wiederholungen } from '../scripts/engine';

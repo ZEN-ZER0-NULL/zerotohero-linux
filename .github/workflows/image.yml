@@ -1,0 +1,64 @@
+name: Container-Image für den Sync-Server
+
+# Baut das Image aus server/Dockerfile und legt es in die GitHub Container Registry:
+#   ghcr.io/zen-zer0-null/zerotohero-linux:latest   jeder Stand auf main
+#   ghcr.io/zen-zer0-null/zerotohero-linux:1.2.3    Git-Tag v1.2.3 (feste Version zum Festhalten)
+#   ghcr.io/zen-zer0-null/zerotohero-linux:sha-…    jeder einzelne Commit
+# Für amd64 (PC, Server) und arm64 (Raspberry Pi 4/5). Anleitung: server/README.md
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v7
+
+      - name: QEMU für arm64
+        uses: docker/setup-qemu-action@v4
+
+      - name: Buildx einrichten
+        uses: docker/setup-buildx-action@v4
+
+      - name: Bei der Registry anmelden
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Namen und Tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+
+      - name: Bauen und hochladen
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: server/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

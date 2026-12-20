@@ -285,12 +285,13 @@ export function planSetzen(p: PlanEinstellungen | undefined, erneuern = false) {
   if (p) {
     const e = normalisieren(p);
     // Nur das Abhaken einer Wiederholung ändert den Ausgangsplan nicht, sonst verschwände ein Rückstand still.
-    const kern = (x?: PlanEinstellungen) => x && JSON.stringify({ ...x, erledigt: [], basis: undefined, basisAm: undefined });
+    const kern = (x?: PlanEinstellungen) => x && JSON.stringify({ ...x, erledigt: [], basis: undefined, basisAm: undefined, geaendert: undefined });
     if (z.plan?.basis && !erneuern && kern(normalisieren(z.plan)) === kern(e)) z.plan = { ...e, basis: z.plan.basis, basisAm: z.plan.basisAm };
     else {
       const plan = planen(e, stand(z), heute(), missionsDauer());
       z.plan = { ...e, basis: plan.fehler ? {} : basisAusPlan(plan), basisAm: heute() };
     }
+    z.plan.geaendert = new Date().toISOString();
   } else delete z.plan;
   speichern(z);
 }
@@ -327,6 +328,11 @@ export function zuruecksetzen() {
   speichern(leer());
   void protokoll.leeren();
   try { localStorage.removeItem('lth:schritte'); localStorage.removeItem('lth:checklisten'); } catch { /* egal */ }
+}
+
+/** Ganzen Zustand ersetzen (Abgleich mit dem Sync-Server). */
+export function zustandErsetzen(z: Zustand) {
+  speichern({ ...leer(), ...z, v: 2 });
 }
 
 // ---------- Lernhistorie ----------
@@ -368,6 +374,11 @@ export const SICHERN_NACH_TAGEN = 7;
 
 /** Gibt es Fortschritt, der seit der letzten Sicherung dazugekommen ist und älter als eine Woche ungesichert ist? */
 export function sicherungFaellig(z = laden(), jetzt = new Date()): boolean {
+  // Mit Abgleich liegt der Stand auf dem eigenen Server, der nachts sichert: dann genügt ein Abgleich in der letzten Woche.
+  try {
+    const s = JSON.parse(localStorage.getItem('lth:sync') ?? 'null');
+    if (s?.zuletzt && (jetzt.getTime() - new Date(s.zuletzt).getTime()) / 86400000 < SICHERN_NACH_TAGEN) return false;
+  } catch { /* kein Abgleich */ }
   const hat = Object.keys(z.missionen).length > 0 || Object.keys(z.wiederholen ?? {}).length > 0;
   if (!hat) return false;
   const seit = z.gesichert ?? Object.values(z.missionen).map((m) => m.am).sort()[0];
