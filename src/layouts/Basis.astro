@@ -23,6 +23,7 @@ const dauerProMission = Object.fromEntries(Object.entries(quellen).map(([p, q]) 
     <meta name="theme-color" content="#121212" />
     <link rel="icon" href={url('favicon.svg')} type="image/svg+xml" />
     <link rel="apple-touch-icon" href={url('apple-touch-icon.png')} />
+    <link rel="manifest" href={url('manifest.webmanifest')} />
     <script is:inline>
       // Anzeige-Einstellungen vor dem ersten Zeichnen setzen, damit nichts springt.
       try {
@@ -107,6 +108,31 @@ const dauerProMission = Object.fromEntries(Object.entries(quellen).map(([p, q]) 
       }
       zeigen();
       beiAenderung(zeigen);
+
+      // Lernzeit: nur auf Missionen und beim Wiederholen, nur bei sichtbarem Tab und mit einer Eingabe in den
+      // letzten 5 Minuten. Wer liest, ohne zu scrollen, fällt nach 5 Minuten heraus. Eine Festlegung, keine Messung.
+      import { lernzeitAddieren, speicherSchuetzen } from '../scripts/engine';
+      if (/\/(mission\/|wiederholen)/.test(location.pathname)) {
+        let eingabe = Date.now(); let offen = 0; const TAKT = 15;
+        for (const ev of ['keydown', 'pointerdown', 'wheel', 'scroll', 'touchstart']) addEventListener(ev, () => { eingabe = Date.now(); }, { passive: true, capture: true });
+        const abgeben = () => { if (offen) { lernzeitAddieren(offen); offen = 0; } };
+        setInterval(() => {
+          if (document.visibilityState === 'visible' && Date.now() - eingabe < 5 * 60000) offen += TAKT;
+          if (offen >= 60) abgeben();
+        }, TAKT * 1000);
+        addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') abgeben(); });
+        addEventListener('pagehide', abgeben);
+      }
+
+      // Sobald es Fortschritt gibt, einmal um dauerhaften Speicher bitten (siehe Seite Fortschritt).
+      function schuetzen() {
+        const z = laden();
+        if (!Object.keys(z.missionen).length && !Object.keys(z.wiederholen ?? {}).length) return;
+        try { if (localStorage.getItem('lth:persist')) return; localStorage.setItem('lth:persist', new Date().toISOString()); } catch { return; }
+        void speicherSchuetzen();
+      }
+      schuetzen();
+      beiAenderung(schuetzen);
 
       // Zahl der heute fälligen Wiederholungen neben "Wiederholen"
       import { heute, plusTage, wiederholungen } from '../scripts/engine';

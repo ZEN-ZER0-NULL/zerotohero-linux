@@ -12,17 +12,30 @@ const abzeichen = Object.values(dateien).map((d) => d.frontmatter?.abzeichen).fi
     <h2>Abzeichen</h2>
     <ul class="abzeichen" data-fs-abzeichen data-alle={JSON.stringify(abzeichen)}></ul>
 
+    <h2>Lernzeit</h2>
+    <p data-fs-lernzeit class="leise">Noch keine Lernzeit erfasst. Gezählt wird die Zeit auf Missionen und beim Wiederholen, solange der Tab sichtbar ist und du in den letzten 5 Minuten etwas getan hast.</p>
+    <div class="kalender" data-fs-kalender hidden></div>
+
     <h2>Probeprüfungen</h2>
     <ul data-fs-proben><li class="leise">Noch keine Probeprüfung gemacht.</li></ul>
 
-    <h2>Fortschritt sichern</h2>
-    <p>Dein Fortschritt liegt nur in diesem Browser. Kopiere den Code, um ihn auf einem anderen Gerät weiterzuführen oder ihn zu sichern, bevor du den Browserverlauf löschst.</p>
-    <textarea data-fs-code rows="4" readonly aria-label="Dein Fortschritts-Code"></textarea>
-    <p><button class="knopf" type="button" data-fs-kopieren>Code kopieren</button></p>
+    <h2 id="sichern">Fortschritt sichern</h2>
+    <p>Dein Fortschritt liegt nur in diesem Browser. Er ist weg, wenn du die Websitedaten löschst, den Browser zurücksetzt oder in einem privaten Fenster lernst. Den Cache zu leeren schadet ihm nicht.</p>
+    <p class="meldung" data-fs-sicher-stand role="status"></p>
+    <p class="meldung warnung" data-fs-safari hidden>Safari löscht die Daten einer Seite, wenn du sie 7 Tage lang nicht besuchst, während du Safari benutzt. Leg den Kurs über „Teilen“ → „Zum Home-Bildschirm“ ab und lerne von dort. Für Web-Apps auf dem Home-Bildschirm zählt Safari eigene Tage.</p>
+    <p class="meldung fehler" data-fs-kein-speicher hidden>Dieser Browser speichert gerade nichts, etwa weil du in einem privaten Fenster bist. Dein Fortschritt gilt nur, bis du das Fenster schließt.</p>
+    <p><button class="knopf" type="button" data-fs-datei>Sicherung herunterladen</button></p>
+    <p class="leise klein">Die Datei enthält deinen Fortschritt, deine Karten, deinen Lernplan und alle Antworten. Leg sie dort ab, wo du auch andere wichtige Dateien sicherst.</p>
+    <details>
+      <summary>Oder als Code zum Kopieren (ohne Antwortprotokoll)</summary>
+      <textarea data-fs-code rows="4" readonly aria-label="Dein Fortschritts-Code"></textarea>
+      <p><button class="knopf zweit" type="button" data-fs-kopieren>Code kopieren</button></p>
+    </details>
 
     <h2>Fortschritt laden</h2>
+    <p><label class="knopf zweit datei-knopf">Sicherungsdatei öffnen <input type="file" accept=".json,.txt,application/json,text/plain" data-fs-datei-laden /></label></p>
     <form data-fs-import>
-      <label for="import-code">Fortschritts-Code einfügen</label>
+      <label for="import-code">Oder Fortschritts-Code einfügen</label>
       <textarea id="import-code" rows="4" required></textarea>
       <p><button class="knopf" type="submit">Fortschritt laden</button></p>
       <p class="meldung" data-fs-meldung role="status"></p>
@@ -40,7 +53,8 @@ const abzeichen = Object.values(dateien).map((d) => d.frontmatter?.abzeichen).fi
 
 <script>
   import { ALLE_MISSIONEN, KAMPAGNEN, missionenVon } from '../data/kampagne';
-  import { beiAenderung, exportCode, importCode, laden, zuruecksetzen } from '../scripts/engine';
+  import { beiAenderung, exportCode, heute, importCode, laden, sicherungLaden, sicherungMerken, sicherungsDatei, speicherGeschuetzt, speicherOk, speicherSchuetzen, zuruecksetzen } from '../scripts/engine';
+  import { datumLang, plus, wochentag } from '../scripts/planer';
   const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
   function zeigen() {
     const z = laden();
@@ -50,6 +64,7 @@ const abzeichen = Object.values(dateien).map((d) => d.frontmatter?.abzeichen).fi
       return `Kampagne ${k.nr}: ${l.filter((m) => z.missionen[m.id]).length} von ${l.length} Missionen.`;
     }).join(' ');
     $<HTMLTextAreaElement>('[data-fs-code]').value = exportCode();
+    sicherStand(); lernzeit();
     const ul = $('[data-fs-abzeichen]');
     const alle = JSON.parse(ul.dataset.alle!) as string[];
     ul.innerHTML = '';
@@ -79,8 +94,68 @@ const abzeichen = Object.values(dateien).map((d) => d.frontmatter?.abzeichen).fi
   }
   proben();
 
+  // ---------- Sicherung ----------
+  async function sicherStand() {
+    const z = laden();
+    const g = await speicherGeschuetzt();
+    const teile = [z.gesichert ? `Zuletzt gesichert: ${datumLang(heute(new Date(z.gesichert)), true)}.` : 'Noch nie gesichert.'];
+    if (g === true) teile.push('Der Browser hat zugesagt, die Daten dieser Seite nicht von selbst zu löschen.');
+    else if (g === false) teile.push('Der Browser darf die Daten dieser Seite bei Platzmangel von selbst löschen.');
+    const m = $('[data-fs-sicher-stand]'); m.textContent = teile.join(' ');
+    m.className = `meldung ${z.gesichert ? '' : 'warnung'}`;
+    $('[data-fs-kein-speicher]').hidden = speicherOk();
+  }
+  const ua = navigator.userAgent;
+  const safari = /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|EdgiOS|Edg\/|Android/.test(ua);
+  const alsApp = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+  $('[data-fs-safari]').hidden = !(safari && !alsApp);
+
+  $('[data-fs-datei]').addEventListener('click', async () => {
+    const text = await sicherungsDatei();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = `0-to-hero-linux-${heute()}.json`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    sicherungMerken(); void speicherSchuetzen();
+  });
+  $<HTMLInputElement>('[data-fs-datei-laden]').addEventListener('change', async (ev) => {
+    const f = (ev.target as HTMLInputElement).files?.[0]; if (!f) return;
+    const r = await sicherungLaden(await f.text());
+    const m = $('[data-fs-meldung]');
+    m.textContent = r.ok ? 'Sicherung geladen.' : r.fehler!;
+    m.className = `meldung ${r.ok ? 'gut' : 'fehler'}`;
+    (ev.target as HTMLInputElement).value = '';
+  });
+
+  // ---------- Lernzeit: die letzten 8 Wochen ----------
+  function lernzeit() {
+    const tage = laden().tage ?? {};
+    const t = heute();
+    const summe = (von: string) => Object.entries(tage).filter(([d]) => d >= von && d <= t).reduce((n, [, x]) => n + x.s, 0);
+    const wt = (wochentag(t) + 6) % 7;                    // Montag = 0
+    const montag = plus(t, -wt);
+    const min = Math.round(summe(montag) / 60);
+    const tageWoche = Object.entries(tage).filter(([d, x]) => d >= montag && d <= t && (x.s >= 60 || x.n > 0)).length;
+    const gesamt = Math.round(summe('0000') / 60);
+    if (!gesamt && !Object.values(tage).some((x) => x.n)) return;
+    $('[data-fs-lernzeit]').textContent = `Diese Woche: ${min} Min. an ${tageWoche} ${tageWoche === 1 ? 'Tag' : 'Tagen'}. Insgesamt erfasst: ${Math.floor(gesamt / 60)} Std. ${gesamt % 60} Min.`;
+    $('[data-fs-lernzeit]').className = '';
+    const k = $('[data-fs-kalender]'); k.hidden = false; k.innerHTML = '';
+    const start = plus(montag, -7 * 7);
+    for (const name of ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']) { const h = document.createElement('span'); h.className = 'kal-kopf'; h.textContent = name; k.append(h); }
+    for (let d = start; d <= plus(montag, 6); d = plus(d, 1)) {
+      const x = tage[d]; const m = Math.round((x?.s ?? 0) / 60);
+      const c = document.createElement('span');
+      c.className = `kal-tag stufe-${d > t ? 'z' : !m && !x?.n ? 0 : m < 15 ? 1 : m < 45 ? 2 : 3}`;
+      c.title = `${datumLang(d, true)}: ${m} Min.${x?.n ? `, ${x.n} Antworten, davon ${x.ok} richtig` : ''}`;
+      c.setAttribute('aria-label', c.title);
+      k.append(c);
+    }
+  }
+
   $('[data-fs-kopieren]').addEventListener('click', async () => {
     const t = $<HTMLTextAreaElement>('[data-fs-code]');
+    sicherungMerken();
     try { await navigator.clipboard.writeText(t.value); $('[data-fs-kopieren]').textContent = 'Kopiert'; }
     catch { t.select(); $('[data-fs-kopieren]').textContent = 'Markiert, jetzt Strg+C drücken'; }
   });
@@ -102,6 +177,17 @@ const abzeichen = Object.values(dateien).map((d) => d.frontmatter?.abzeichen).fi
 <style>
   .seite { padding-top: 2rem; }
   .gross { font-size: 1.2rem; }
+  .datei-knopf { cursor: pointer; }
+  .datei-knopf input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .datei-knopf:focus-within { outline: 2px solid var(--akzent); outline-offset: 2px; }
+  .kalender { display: grid; grid-template-columns: repeat(7, 1.6rem); gap: 0.3rem; margin: 0.6rem 0 1rem; }
+  .kalender :global(.kal-kopf) { font-size: 0.75rem; color: var(--leise); text-align: center; }
+  .kalender :global(.kal-tag) { width: 1.6rem; height: 1.6rem; border-radius: 4px; border: 1px solid var(--flaeche); }
+  .kalender :global(.stufe-0) { background: var(--tief); }
+  .kalender :global(.stufe-1) { background: color-mix(in srgb, var(--akzent) 30%, var(--tief)); }
+  .kalender :global(.stufe-2) { background: color-mix(in srgb, var(--akzent) 60%, var(--tief)); }
+  .kalender :global(.stufe-3) { background: var(--akzent); }
+  .kalender :global(.stufe-z) { background: transparent; border-style: dashed; opacity: 0.4; }
   textarea { width: 100%; font-size: 0.85rem; word-break: break-all; margin: 0.4rem 0; }
   .abzeichen { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.6rem; }
   .abzeichen :global(li) { padding: 0.4rem 0.9rem; border-radius: 999px; border: 2px dashed var(--leise-dunkel); color: var(--leise); margin: 0; }

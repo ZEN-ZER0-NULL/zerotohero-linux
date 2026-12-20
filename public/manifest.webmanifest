@@ -1,0 +1,16 @@
+{
+  "name": "0 to Hero – Linux",
+  "short_name": "0 to Hero Linux",
+  "description": "Kostenloser, interaktiver Kurs zur Vorbereitung auf LPIC-1, LPIC-2 und LPIC-3 Security.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#121212",
+  "theme_color": "#121212",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

@@ -28,6 +28,8 @@ export interface PlanEinstellungen {
   minuten: number;                                   // Lernzeit pro Lerntag
   uhrzeit: string;                                   // Beginn im Kalender, HH:MM
   erledigt: string[];                                // von Hand abgehakte Wiederholungen
+  basis?: Record<string, string>;                    // Ausgangsplan: Mission → Tag, an dem sie fertig sein soll (für Soll und Ist)
+  basisAm?: string;                                  // Tag, an dem der Ausgangsplan festgehalten wurde
 }
 
 export const STANDARD: PlanEinstellungen = { ausgewaehlt: [], pruefungen: {}, tage: [1, 2, 3, 4, 5], minuten: 45, uhrzeit: '18:00', erledigt: [] };
@@ -329,6 +331,72 @@ export function planen(e: PlanEinstellungen, s: Stand, heute: string, dauerTabel
     return { datum, aufgaben: rein, minuten: rein.reduce((n, a) => n + a.minuten, 0) };
   });
   return { tage: liste, abschnitte, hinweise };
+}
+
+// ---------- Soll und Ist ----------
+// Der Plan selbst rechnet bei jedem Aufruf ab heute neu und verteilt Verpasstes auf die Folgetage. Für den Vergleich
+// hält der Kurs deshalb einen Ausgangsplan fest: je Mission den letzten Tag, an dem sie im Plan stand.
+
+/** Ausgangsplan aus einem Plan: Mission → letzter geplanter Tag. */
+export function basisAusPlan(plan: Plan): Record<string, string> {
+  const b: Record<string, string> = {};
+  for (const t of plan.tage) for (const a of t.aufgaben) if (a.art === 'mission' && a.mission) b[a.mission] = t.datum;
+  return b;
+}
+
+export interface SollIst { rueckstand: string[]; voraus: string[]; differenz: number; geplant: number; fertig: number; }
+
+/** Vergleicht den Ausgangsplan mit den fertigen Missionen. Missionen, die heute dran sind, zählen weder als Rückstand noch als Vorsprung. */
+export function sollIst(basis: Record<string, string>, fertig: Record<string, string>, heute: string): SollIst {
+  const rueckstand: string[] = []; const voraus: string[] = [];
+  let fertigZahl = 0;
+  for (const [id, d] of Object.entries(basis)) {
+    const ok = id in fertig;
+    if (ok) fertigZahl++;
+    if (d < heute && !ok) rueckstand.push(id);
+    if (d > heute && ok) voraus.push(id);
+  }
+  return { rueckstand, voraus, differenz: voraus.length - rueckstand.length, geplant: Object.keys(basis).length, fertig: fertigZahl };
+}
+
+/** Lerntage von heute (einschließlich) bis vor den Termin. */
+export function lerntageBis(tage: number[], heute: string, datum: string): number {
+  const w = new Set(tage); let n = 0;
+  for (let d = heute; d < datum; d = plus(d, 1)) if (w.has(wochentag(d))) n++;
+  return n;
+}
+
+/** Prüfungstermine aus dem Plan (fest oder vorgeschlagen), frühester zuerst, nur ab heute. */
+export function termine(plan: Plan, heute: string): { id: PruefungId; datum: string; vorgeschlagen: boolean }[] {
+  return plan.abschnitte.flatMap((a) => a.pruefungen.map((id) => ({ id, datum: a.datum, vorgeschlagen: a.vorgeschlagen })))
+    .filter((t) => t.datum >= heute).sort((a, b) => a.datum.localeCompare(b.datum));
+}
+
+/** Prüfung, zu der ein Lernziel gehört (101-500, 102-500, 201-450, 202-450). */
+export function pruefungZuZiel(ziel: string): PruefungId | undefined {
+  const t = Number(ziel.split('.')[0]);
+  if (t >= 101 && t <= 104) return '101';
+  if (t >= 105 && t <= 110) return '102';
+  if (t >= 200 && t <= 206) return '201';
+  if (t >= 207 && t <= 212) return '202';
+  return undefined;
+}
+
+/** Prüfung, zu der eine Mission gehört, über ihren Akt. */
+export function pruefungZuMission(mid: string): PruefungId | undefined {
+  const akt = mid.split('-').slice(0, 2).join('-');
+  return PRUEFUNGEN.find((p) => p.akte.includes(akt))?.id;
+}
+
+/**
+ * Nächste Fälligkeit einer Karte, begrenzt auf den Tag vor ihrer Prüfung: Läge die nächste Wiederholung nach dem
+ * Termin, kommt sie am Vortag (frühestens morgen). Nach Cepeda et al. (2008) hängt der beste Abstand von der Zeit bis
+ * zum Test ab; eine Wiederholung kurz vor dem Test ist eine Festlegung, kein Studienergebnis.
+ */
+export function vorPruefung(faellig: string, heute: string, pruefung?: string): string {
+  if (!pruefung || pruefung <= heute || faellig < pruefung) return faellig;
+  const vortag = plus(pruefung, -1);
+  return vortag > heute ? vortag : plus(heute, 1);
 }
 
 // ---------- Anzeige ----------

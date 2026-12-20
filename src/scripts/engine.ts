@@ -1,7 +1,8 @@
 // Spiel-Engine: Fortschritt, Erfahrungspunkte, Freischaltung, Export/Import.
 // Alles bleibt im Browser (localStorage). Kein Server, keine Cookies.
 import { KAMPAGNEN, LEVEL, missionenVon, vorherige, type TeilKey } from '../data/kampagne';
-import { normalisieren, planen, type Plan, type PlanEinstellungen } from './planer';
+import { basisAusPlan, normalisieren, planen, pruefungZuMission, pruefungZuZiel, sollIst, termine, vorPruefung, type Plan, type PlanEinstellungen, type SollIst } from './planer';
+import * as protokoll from './protokoll';
 
 const KEY = 'linuxtohero:v1';
 
@@ -10,7 +11,7 @@ export type Status = 'real' | 'simuliert';
 export interface CheckInfo { id: string; hardware?: boolean; }
 
 export interface Zustand {
-  v: 1;
+  v: 1 | 2;
   ohneHardware: boolean;
   missionen: Record<string, { status: Status; xp: number; am: string }>;
   checks: Record<string, Record<string, { ok: true; ersterVersuch: boolean; uebersprungen?: boolean }>>;
@@ -20,11 +21,17 @@ export interface Zustand {
   proben: { id: string; am: string; prozent: number; proZiel: Record<string, [number, number]> }[];
   frei?: string[];                             // per Sprung-Code freigeschaltete Missionen, '*' = alle
   plan?: PlanEinstellungen;                    // Lernplaner: Prüfungstermine und Lerntage
+  tage?: Record<string, Lerntag>;              // Lernhistorie je Kalendertag (Ortszeit)
+  zuletzt?: string;                            // letzte Lernaktivität, ISO
+  gesichert?: string;                          // letzte Sicherung (Code kopiert oder Datei geladen), ISO
 }
+
+/** Ein Tag in der Lernhistorie: aktive Lernzeit in Sekunden, Antworten und davon richtig. */
+export interface Lerntag { s: number; n: number; ok: number; }
 
 export interface Wiederholung { box: number; faellig: string; richtig: number; falsch: number; }
 
-const leer = (): Zustand => ({ v: 1, ohneHardware: false, missionen: {}, checks: {}, fehlversuche: {}, abzeichen: [], wiederholen: {}, proben: [] });
+const leer = (): Zustand => ({ v: 2, ohneHardware: false, missionen: {}, checks: {}, fehlversuche: {}, abzeichen: [], wiederholen: {}, proben: [] });
 
 let cache: Zustand | null = null;
 
@@ -32,17 +39,25 @@ export function laden(): Zustand {
   if (cache) return cache;
   try {
     const raw = localStorage.getItem(KEY);
-    cache = raw ? { ...leer(), ...JSON.parse(raw) } : leer();
+    cache = raw ? { ...leer(), ...JSON.parse(raw), v: 2 } : leer();
   } catch {
     cache = leer();
   }
   return cache!;
 }
 
-function speichern(z: Zustand) {
+let schreibfehler = false;
+/** Speichert den Zustand. `still` meldet keine Änderung (für die Lernzeit, die jede Minute dazukommt). */
+function speichern(z: Zustand, still = false) {
   cache = z;
-  try { localStorage.setItem(KEY, JSON.stringify(z)); } catch { /* Speicher nicht verfügbar: Fortschritt gilt nur bis zum Neuladen */ }
-  window.dispatchEvent(new CustomEvent('lth:change', { detail: z }));
+  try { localStorage.setItem(KEY, JSON.stringify(z)); schreibfehler = false; } catch { schreibfehler = true; /* Speicher nicht verfügbar: Fortschritt gilt nur bis zum Neuladen */ }
+  if (!still) window.dispatchEvent(new CustomEvent('lth:change', { detail: z }));
+}
+
+/** false, wenn der Browser zuletzt nichts speichern konnte (privates Fenster mit gesperrtem Speicher, Speicher voll). */
+export function speicherOk(): boolean {
+  if (schreibfehler) return false;
+  try { localStorage.setItem('lth:probe', '1'); localStorage.removeItem('lth:probe'); return true; } catch { return false; }
 }
 
 export function beiAenderung(cb: (z: Zustand) => void) {
@@ -201,8 +216,8 @@ export function importCode(code: string): { ok: boolean; fehler?: string } {
   if (pruefsumme(teile[1]) !== teile[2]) return { ok: false, fehler: 'Der Code ist unvollständig. Kopiere ihn noch einmal komplett.' };
   try {
     const z = JSON.parse(decodeURIComponent(escape(atob(teile[1]))));
-    if (z.v !== 1) throw new Error();
-    speichern({ ...leer(), ...z });
+    if (z.v !== 1 && z.v !== 2) throw new Error();
+    speichern({ ...leer(), ...z, v: 2 });
     return { ok: true };
   } catch {
     return { ok: false, fehler: 'Der Code ließ sich nicht lesen. Kopiere ihn noch einmal komplett.' };
@@ -236,10 +251,18 @@ export function aufnehmen(ids: string[], faellig: string) {
   if (neu) speichern(z);
 }
 
-export function bewerten(id: string, richtig: boolean) {
+/** Prüfung, zu der eine Karte (k:MISSION:N) oder Frage gehört, und ihr Termin im Lernplan. */
+function terminFuer(id: string, ziel?: string): string | undefined {
+  const pid = id.startsWith('k:') ? pruefungZuMission(id.split(':')[1]) : ziel ? pruefungZuZiel(ziel) : undefined;
+  if (!pid || !laden().plan) return undefined;
+  const plan = aktuellerPlan();
+  return plan && !plan.fehler ? termine(plan, heute()).find((t) => t.id === pid)?.datum : undefined;
+}
+
+export function bewerten(id: string, richtig: boolean, ziel?: string) {
   const z = laden();
   const e = z.wiederholen[id] ?? { box: 0, faellig: heute(), richtig: 0, falsch: 0 };
-  if (richtig) { e.box = Math.min(e.box + 1, ABSTAENDE.length - 1); e.richtig++; e.faellig = plusTage(heute(), ABSTAENDE[e.box]); }
+  if (richtig) { e.box = Math.min(e.box + 1, ABSTAENDE.length - 1); e.richtig++; e.faellig = vorPruefung(plusTage(heute(), ABSTAENDE[e.box]), heute(), terminFuer(id, ziel)); }
   else { e.box = 0; e.falsch++; e.faellig = plusTage(heute(), 1); }
   z.wiederholen[id] = e;
   speichern(z);
@@ -256,10 +279,25 @@ export function planEinstellungen(): PlanEinstellungen | undefined {
   const p = laden().plan;
   return p ? normalisieren(p) : undefined;
 }
-export function planSetzen(p: PlanEinstellungen | undefined) {
+/** Speichert die Einstellungen des Planers und hält den Plan, der daraus entsteht, als Ausgangsplan fest. */
+export function planSetzen(p: PlanEinstellungen | undefined, erneuern = false) {
   const z = laden();
-  if (p) z.plan = p; else delete z.plan;
+  if (p) {
+    const e = normalisieren(p);
+    // Nur das Abhaken einer Wiederholung ändert den Ausgangsplan nicht, sonst verschwände ein Rückstand still.
+    const kern = (x?: PlanEinstellungen) => x && JSON.stringify({ ...x, erledigt: [], basis: undefined, basisAm: undefined });
+    if (z.plan?.basis && !erneuern && kern(normalisieren(z.plan)) === kern(e)) z.plan = { ...e, basis: z.plan.basis, basisAm: z.plan.basisAm };
+    else {
+      const plan = planen(e, stand(z), heute(), missionsDauer());
+      z.plan = { ...e, basis: plan.fehler ? {} : basisAusPlan(plan), basisAm: heute() };
+    }
+  } else delete z.plan;
   speichern(z);
+}
+/** Ausgangsplan neu festhalten, ohne die Einstellungen zu ändern (Knopf „Plan neu aufstellen“). */
+export function basisErneuern() {
+  const e = planEinstellungen();
+  if (e) planSetzen(e, true);
 }
 /** Geschätzte Minuten je Mission, beim Bauen aus den MDX-Dateien berechnet (Basis.astro, data-dauer). */
 export function missionsDauer(): Record<string, number> {
@@ -269,14 +307,116 @@ export function missionsDauer(): Record<string, number> {
 export function aktuellerPlan(): Plan | undefined {
   const e = planEinstellungen();
   if (!e) return undefined;
-  const z = laden();
+  return planen(e, stand(laden()), heute(), missionsDauer());
+}
+function stand(z: Zustand) {
   const fertig = Object.fromEntries(Object.entries(z.missionen).map(([id, m]) => [id, heute(new Date(m.am))]));
   const proben: Record<string, string[]> = {};
   for (const p of z.proben ?? []) (proben[p.id] ??= []).push(heute(new Date(p.am)));
-  return planen(e, { fertig, proben }, heute(), missionsDauer());
+  return { fertig, proben };
+}
+/** Soll und Ist gegen den Ausgangsplan. Ältere Pläne ohne Ausgangsplan bekommen beim ersten Aufruf einen. */
+export function planStand(): SollIst | undefined {
+  const z = laden();
+  if (!z.plan) return undefined;
+  if (!z.plan.basis) { basisErneuern(); return planStand(); }
+  return sollIst(z.plan.basis, stand(z).fertig, heute());
 }
 
 export function zuruecksetzen() {
   speichern(leer());
+  void protokoll.leeren();
   try { localStorage.removeItem('lth:schritte'); localStorage.removeItem('lth:checklisten'); } catch { /* egal */ }
 }
+
+// ---------- Lernhistorie ----------
+function lerntag(z: Zustand, t = heute()): Lerntag {
+  z.tage = z.tage ?? {};
+  return (z.tage[t] ??= { s: 0, n: 0, ok: 0 });
+}
+
+/** Eine Antwort festhalten: in der Tagesübersicht und im Protokoll. */
+export function antwortMerken(a: { art: protokoll.Art; ref: string; ziel?: string; ok: boolean }) {
+  const z = laden();
+  const t = lerntag(z); t.n++; if (a.ok) t.ok++;
+  z.zuletzt = new Date().toISOString();
+  speichern(z, true);
+  void protokoll.eintragen(a);
+}
+
+/** Aktive Lernzeit addieren (Sekunden). Ändert nichts an der Anzeige, darum still. */
+export function lernzeitAddieren(sekunden: number) {
+  if (sekunden <= 0) return;
+  const z = laden();
+  lerntag(z).s += Math.round(sekunden);
+  z.zuletzt = new Date().toISOString();
+  speichern(z, true);
+}
+
+/** Letzter Tag mit Lernaktivität vor heute oder heute, mit Minuten. */
+export function letzteSitzung(z = laden()): { tag: string; minuten: number; antworten: number } | undefined {
+  const tage = Object.entries(z.tage ?? {}).filter(([, t]) => t.s >= 60 || t.n > 0).sort(([a], [b]) => b.localeCompare(a));
+  const [tag, t] = tage[0] ?? [];
+  if (tag && t) return { tag, minuten: Math.round(t.s / 60), antworten: t.n };
+  if (z.zuletzt) return { tag: heute(new Date(z.zuletzt)), minuten: 0, antworten: 0 };
+  const fertig = Object.values(z.missionen).map((m) => m.am).sort().at(-1);
+  return fertig ? { tag: heute(new Date(fertig)), minuten: 0, antworten: 0 } : undefined;
+}
+
+// ---------- Sicherung ----------
+export const SICHERN_NACH_TAGEN = 7;
+
+/** Gibt es Fortschritt, der seit der letzten Sicherung dazugekommen ist und älter als eine Woche ungesichert ist? */
+export function sicherungFaellig(z = laden(), jetzt = new Date()): boolean {
+  const hat = Object.keys(z.missionen).length > 0 || Object.keys(z.wiederholen ?? {}).length > 0;
+  if (!hat) return false;
+  const seit = z.gesichert ?? Object.values(z.missionen).map((m) => m.am).sort()[0];
+  if (!seit) return false;
+  if (z.gesichert && z.zuletzt && z.zuletzt <= z.gesichert) return false;
+  return (jetzt.getTime() - new Date(seit).getTime()) / 86400000 >= SICHERN_NACH_TAGEN;
+}
+
+export function sicherungMerken() {
+  const z = laden();
+  z.gesichert = new Date().toISOString();
+  speichern(z);
+}
+
+/** Sicherung als JSON-Datei: Zustand und Antwortprotokoll. */
+export async function sicherungsDatei(): Promise<string> {
+  const z = laden();
+  const antworten = await protokoll.alle();
+  return JSON.stringify({ app: '0-to-hero-linux', format: 2, erstellt: new Date().toISOString(), zustand: z, antworten });
+}
+
+/** Liest eine Sicherungsdatei oder einen Fortschritts-Code (auch als Text in einer Datei). */
+export async function sicherungLaden(text: string): Promise<{ ok: boolean; fehler?: string }> {
+  const t = text.trim();
+  if (t.startsWith('LTH1.')) return importCode(t);
+  try {
+    const d = JSON.parse(t);
+    if (d?.app !== '0-to-hero-linux' || !d.zustand || (d.zustand.v !== 1 && d.zustand.v !== 2)) throw new Error();
+    speichern({ ...leer(), ...d.zustand, v: 2 });
+    if (Array.isArray(d.antworten)) await protokoll.uebernehmen(d.antworten);
+    return { ok: true };
+  } catch {
+    return { ok: false, fehler: 'Die Datei ist keine Sicherung von dieser Seite. Nimm die Datei, die du unter „Fortschritt sichern“ heruntergeladen hast.' };
+  }
+}
+
+/**
+ * Bittet den Browser, die Daten dieser Seite nicht von selbst zu löschen. Wie Browser antworten, unterscheidet sich:
+ * Manche entscheiden nach eigenen Regeln, manche fragen nach. Ergebnis: true, false oder undefined (nicht unterstützt).
+ */
+export async function speicherSchuetzen(): Promise<boolean | undefined> {
+  try {
+    if (!navigator.storage?.persist) return undefined;
+    if (await navigator.storage.persisted()) return true;
+    return await navigator.storage.persist();
+  } catch { return undefined; }
+}
+export async function speicherGeschuetzt(): Promise<boolean | undefined> {
+  try { return navigator.storage?.persisted ? await navigator.storage.persisted() : undefined; } catch { return undefined; }
+}
+
+export { protokoll };

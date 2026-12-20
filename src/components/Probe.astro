@@ -46,7 +46,7 @@ const titelZiele = Object.fromEntries(ziele.map((z) => [z, lernziel(z)?.titel ??
 
 <script>
   import { mischen, station } from '../scripts/station';
-  import { aufnehmen, heute, plusTage, probeSpeichern } from '../scripts/engine';
+  import { antwortMerken, aufnehmen, heute, plusTage, probeSpeichern } from '../scripts/engine';
   interface Frage { id: string; ziel: string; typ: 'einfach' | 'mehrfach' | 'eingabe'; frage: string; optionen?: string[]; richtig: (number | string)[]; erklaerung: string; }
 
   document.querySelectorAll<HTMLElement>('[data-kw-probe]').forEach((box) => {
@@ -148,7 +148,9 @@ const titelZiele = Object.fromEntries(ziele.map((z) => [z, lernziel(z)?.titel ??
       fragen.forEach((f, k) => {
         proZiel[f.ziel] = proZiel[f.ziel] ?? [0, 0];
         proZiel[f.ziel][1]++;
-        if (stimmt(f, antworten[k])) proZiel[f.ziel][0]++; else falsch.push({ f, a: antworten[k] });
+        const ok = stimmt(f, antworten[k]);
+        if (ok) proZiel[f.ziel][0]++; else falsch.push({ f, a: antworten[k] });
+        antwortMerken({ art: 'probe', ref: `f:${f.id}`, ziel: f.ziel, ok });
       });
       const n = fragen.length - falsch.length;
       const prozent = Math.round((n / fragen.length) * 100);

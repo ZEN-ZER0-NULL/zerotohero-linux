@@ -86,12 +86,14 @@ Geplant bis **März 2027**. Der Lehrplan steht: Kryptografie (331), Rechnersiche
 | **Kleine Schritte** | Eine Erklärung, ein Merksatz, sofort eine Frage. Ein Bildschirm pro Gedanke. |
 | **Terminal im Browser** | Ein Simulator, der die Befehle aus den Missionen wie ein echtes System behandelt, inklusive Rechten, Pipes, Fehlermeldungen und Neustart. |
 | **Eigenes Labor** | Aufgaben auf deiner eigenen VM. Ohne Labor geht es mit dem Simulator weiter. |
-| **Wiederholen** | Karteikarten aus jeder Mission kommen nach 1, 3, 7, 14, 30 und 60 Tagen zurück, gemischt über alle Themen. Falsch beantwortete Prüfungsfragen auch. |
+| **Wiederholen** | Karteikarten aus jeder Mission kommen nach 1, 3, 7, 14, 30 und 60 Tagen zurück, gemischt über alle Themen. Falsch beantwortete Prüfungsfragen auch. Läge eine Wiederholung nach dem Prüfungstermin, kommt sie am Vortag. |
+| **Schwachstellen** | Eine eigene Runde mit Fragen zu den Lernzielen, die zuletzt am häufigsten danebengingen, gewichtet nach Prüfungsgewicht und gemischt mit leicht verwechselbaren Lernzielen (`src/data/verwechslung.ts`). |
+| **Dein Stand heute** | Die Startseite zeigt Tage und Lerntage bis zur Prüfung, ob du im Plan bist, wann du zuletzt gelernt hast und was heute dran ist: erst fällige Karten, dann die Mission laut Plan, dann Schwachstellen. |
 | **Lernplaner** | Lerntage und Minuten pro Lerntag angeben: Der Planer schlägt den frühesten realistischen Termin für 101, 102, 201 und 202 vor oder warnt, wenn ein fester Termin zu knapp ist (Dauer der Missionen geschätzt, siehe `src/scripts/dauer.ts`). Er verteilt die offenen Missionen, setzt Wiederholungen der Akte nach dem Abstand zur Prüfung (Cepeda et al. 2008) und exportiert den Plan als `.ics` für Outlook, Apple Kalender, Thunderbird oder Google Kalender. |
 | **Probeprüfungen** | Zeitlimit wie in echt, gewichtet nach den offiziellen Lernzielen, Auswertung pro Lernziel. |
 | **Bosskämpfe** | Fehlersuche anhand echter Meldungen: Ein System startet nicht, und du findest heraus, warum. |
 | **Lernziel-Karte** | Zeigt pro Prüfung, wie viele der 60 Gewichtungspunkte du schon abgedeckt hast. |
-| **Kein Konto, kein Tracking** | Fortschritt und Karten bleiben im Browser und lassen sich als Code sichern oder übertragen. |
+| **Kein Konto, kein Tracking** | Fortschritt, Karten, Lernzeit und Antworten bleiben im Browser. Sicherung als Datei oder Code, Erinnerung nach einer Woche ohne Sicherung, installierbar als Web-App. |
 
 ## Warum so?
 
@@ -169,7 +171,9 @@ Statische Seite mit [Astro](https://astro.build) und MDX, ohne Server und ohne e
 | `src/data/kampagne.ts` | Kampagnen, Akte, Missionen, Ränge |
 | `src/data/fragen.ts` | Fragenpool der Probeprüfungen |
 | `src/scripts/shell.ts` | der Terminal-Simulator |
-| `src/scripts/engine.ts` | Fortschritt, Punkte, Wiederholsystem, Export |
+| `src/scripts/engine.ts` | Fortschritt, Punkte, Wiederholsystem, Lernhistorie, Sicherung |
+| `src/scripts/protokoll.ts` | Antwortprotokoll im IndexedDB |
+| `src/scripts/schwaechen.ts` | Schwachstellen nach Lernziel |
 | `src/components/` | Prüfungsbausteine: Quiz, Terminal, Labor, Probe, Zuordnung, Reihenfolge, Lückentext, Logdiagnose |
 
 Die Seite wird über GitHub Actions automatisch auf GitHub Pages veröffentlicht.

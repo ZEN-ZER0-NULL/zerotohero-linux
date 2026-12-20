@@ -28,6 +28,13 @@ for (const [pfad, d] of Object.entries(dateien)) {
       <label class="wh-anzahl">Höchstens <select data-wh-max><option>10</option><option selected>20</option><option>40</option><option value="999">alle</option></select> Karten heute</label>
     </div>
 
+    <div class="wh-schwach" data-wh-schwach hidden>
+      <h2>Schwachstellen</h2>
+      <p data-wh-schwach-text></p>
+      <p><button class="knopf zweit" type="button" data-wh-schwach-los>Schwachstellen üben</button></p>
+      <p class="leise klein">Fragen zu den Lernzielen, die zuletzt am häufigsten danebengingen, gewichtet nach ihrem Gewicht in der Prüfung, gemischt mit ähnlichen Lernzielen. Was hier danebengeht, kommt ab morgen in die täglichen Karten.</p>
+    </div>
+
     <div class="wh-karte" data-wh-karte hidden>
       <p class="leise klein" data-wh-quelle></p>
       <p class="wh-frage" data-wh-frage></p>
@@ -46,6 +53,7 @@ for (const [pfad, d] of Object.entries(dateien)) {
       <p><strong>Abrufen statt nochmal lesen.</strong> Wer Wissen aktiv aus dem Gedächtnis holt, behält es besser als jemand, der denselben Stoff noch einmal liest. Eine Meta-Analyse von 222 Studien in echten Klassenzimmern fand im Mittel einen mittleren Vorteil (Hedges' g ≈ 0,50) für Quizze gegenüber anderen Lernformen (Yang et al., 2021).</p>
       <p><strong>Verteilen statt pauken.</strong> Dieselbe Wiederholung bringt mehr, wenn Pausen dazwischen liegen. Für verteiltes gegenüber geballtem Abrufen ergab eine Meta-Analyse g = 0,74 (Latimier et al., 2021, 29 Studien). Ob die Abstände wachsen oder gleich bleiben, machte dort keinen klaren Unterschied. Die Abstände hier (1, 3, 7, 14, 30, 60 Tage) sind deshalb ein üblicher Richtwert, kein Studienergebnis.</p>
       <p><strong>Mischen statt Block.</strong> Karten aus verschiedenen Themen wechseln sich ab. Das hilft vor allem bei ähnlichen, leicht verwechselbaren Inhalten (Brunmair &amp; Richter, 2019, g ≈ 0,42). Und genau das sind viele Befehle und Optionen.</p>
+      <p><strong>Schwachstellen gezielt.</strong> Die Runde „Schwachstellen üben“ nimmt die Lernziele mit der niedrigsten Trefferquote in deinen letzten Antworten, gewichtet nach ihrem Anteil an der Prüfung, und mischt Fragen aus ähnlichen Lernzielen dazu. Die Gewichtung ist eine Festlegung, kein Studienergebnis.</p>
       <p><strong>Tippen statt Ankreuzen.</strong> Wo es geht, tippst du die Antwort selbst. Das ist anstrengender als Wiedererkennen, und die Prüfung hat ebenfalls Eingabefragen.</p>
       <p class="leise klein">Quellen und Grenzen der Studien stehen auf der Seite <a href={url('ueber')}>Über</a>.</p>
     </details>
@@ -53,8 +61,10 @@ for (const [pfad, d] of Object.entries(dateien)) {
 </Basis>
 
 <script>
-  import { aufnehmen, bewerten, heute, laden, plusTage, wiederholungen } from '../scripts/engine';
+  import { antwortMerken, aufnehmen, bewerten, heute, laden, plusTage, protokoll, wiederholungen } from '../scripts/engine';
   import { mischen } from '../scripts/station';
+  import { ALLE_MISSIONEN } from '../data/kampagne';
+  import { quoten, rundenZiele, schwaechen, trefferAusProben, verschraenken, type Schwaeche } from '../scripts/schwaechen';
   interface Karte { id: string; mid: string; quelle: string; f: string; a: string[]; e?: string; aufdecken?: boolean; }
   interface Frage { id: string; ziel: string; typ: 'einfach' | 'mehrfach' | 'eingabe'; frage: string; optionen?: string[]; richtig: (number | string)[]; erklaerung: string; }
   const box = document.querySelector<HTMLElement>('[data-wh]')!;
@@ -70,7 +80,9 @@ for (const [pfad, d] of Object.entries(dateien)) {
     if (ids.length) aufnehmen(ids, plusTage(heute(new Date(info.am)), 1));
   }
 
-  type Eintrag = { id: string; karte?: Karte; frage?: Frage };
+  type Eintrag = { id: string; karte?: Karte; frage?: Frage; schwach?: boolean };
+  const zielDerMission = (mid: string) => { const z = ALLE_MISSIONEN.find((m) => m.id === mid)?.ziele ?? []; return z.length === 1 ? z[0] : undefined; };
+  const zielVon = (e: Eintrag) => e.frage?.ziel ?? (e.karte ? zielDerMission(e.karte.mid) : undefined);
   function faellige(): Eintrag[] {
     const w = wiederholungen(); const t = heute();
     return Object.entries(w).filter(([, e]) => e.faellig <= t).map(([id]) => {
@@ -158,24 +170,64 @@ for (const [pfad, d] of Object.entries(dateien)) {
 
   function weiter(e: Eintrag, richtig: boolean) {
     schlange.shift();
-    if (!nochmal.has(e.id)) bewerten(e.id, richtig);   // nur der erste Versuch zählt für den Abstand
+    if (!nochmal.has(e.id)) {                            // nur der erste Versuch zählt für Abstand und Protokoll
+      antwortMerken({ art: e.schwach ? 'schwach' : e.karte ? 'karte' : 'frage', ref: e.id, ziel: zielVon(e), ok: richtig });
+      if (!e.schwach) bewerten(e.id, richtig, zielVon(e));
+      else if (!richtig) { if (wiederholungen()[e.id]) bewerten(e.id, false, zielVon(e)); else aufnehmen([e.id], plusTage(heute(), 1)); }
+    }
     if (richtig) gut++; else { schlecht++; if (!nochmal.has(e.id)) { nochmal.add(e.id); schlange.push(e); } }
     zeige();
   }
 
+  let modusSchwach = false;
   function fertig() {
     $('[data-wh-karte]').hidden = true; $('[data-wh-fertig]').hidden = false;
-    $('[data-wh-bilanz]').textContent = `${gut} richtig, ${schlecht} daneben. Was danebenging, kommt morgen wieder. Was saß, kommt erst in ein paar Tagen.`;
-    stand();
+    $('[data-wh-bilanz]').textContent = modusSchwach
+      ? `${gut} richtig, ${schlecht} daneben. Was danebenging, kommt ab morgen in die täglichen Karten.`
+      : `${gut} richtig, ${schlecht} daneben. Was danebenging, kommt morgen wieder. Was saß, kommt erst in ein paar Tagen.`;
+    stand(); void schwachZeigen();
   }
+
+  // ---------- Schwachstellen ----------
+  async function schwachstellen(): Promise<Schwaeche[]> {
+    const z = laden();
+    const log = await protokoll.alle();
+    const erstes = log[0]?.t ?? '9999';
+    const alt = trefferAusProben((z.proben ?? []).filter((p) => p.am < erstes));   // Proben aus der Zeit vor dem Protokoll
+    const neu = log.filter((a) => a.ziel).map((a) => ({ ziel: a.ziel!, ok: a.ok, t: a.t }));
+    return schwaechen(quoten([...alt, ...neu]));
+  }
+  let runde: Eintrag[] = [];
+  async function schwachZeigen() {
+    const s = await schwachstellen();
+    const z = laden();
+    const gelernt = new Set(ALLE_MISSIONEN.filter((m) => z.missionen[m.id]).flatMap((m) => m.ziele ?? []));
+    const ziele = rundenZiele(s, gelernt);
+    const alleFragen = Object.values(fragen);
+    runde = verschraenken(ziele.map((zl) => mischen(alleFragen.filter((f) => f.ziel === zl)).slice(0, 4)))
+      .slice(0, 12).map((f) => ({ id: `f:${f.id}`, frage: f, schwach: true }));
+    const box2 = $('[data-wh-schwach]');
+    box2.hidden = !runde.length;
+    if (!runde.length) return;
+    $('[data-wh-schwach-text]').textContent = s.slice(0, 3).map((x) => `${x.ziel} ${x.titel}: ${x.richtig} von ${x.gesamt} richtig`).join(' · ');
+    $('[data-wh-schwach-los]').textContent = `Schwachstellen üben (${runde.length} Fragen)`;
+  }
+  function schwachStarten() {
+    if (!runde.length) return;
+    modusSchwach = true; schlange = [...runde]; nochmal = new Set(); gut = 0; schlecht = 0;
+    $('[data-wh-start]').hidden = true; $('[data-wh-fertig]').hidden = true; $('[data-wh-schwach]').hidden = true;
+    zeige();
+  }
+  $('[data-wh-schwach-los]').addEventListener('click', schwachStarten);
 
   $('[data-wh-los]').addEventListener('click', () => {
     const max = Number($<HTMLSelectElement>('[data-wh-max]').value);
-    schlange = mischen(faellige()).slice(0, max); nochmal = new Set(); gut = 0; schlecht = 0;
+    modusSchwach = false; schlange = mischen(faellige()).slice(0, max); nochmal = new Set(); gut = 0; schlecht = 0;
     $('[data-wh-start]').hidden = true; $('[data-wh-fertig]').hidden = true;
     zeige();
   });
   stand();
+  void schwachZeigen().then(() => { if (new URLSearchParams(location.search).get('modus') === 'schwach') schwachStarten(); });
 </script>
 
 <style>
@@ -191,6 +243,7 @@ for (const [pfad, d] of Object.entries(dateien)) {
   .wh-loesung :global(.fehler) { color: var(--warnung); font-weight: 700; }
   .wh-loesung :global(.wh-antwort) { font-family: var(--mono); font-size: 1.1rem; }
   .wh-loesung :global(.wh-knoepfe) { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.6rem; }
+  .wh-schwach { margin-top: 1.5rem; }
   .warum { margin-top: 2.5rem; }
   .warum summary { cursor: pointer; font-weight: 700; color: var(--akzent-hell); }
 </style>

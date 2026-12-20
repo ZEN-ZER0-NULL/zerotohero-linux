@@ -19,7 +19,13 @@ import { SEITE, url } from '../config';
         <a class="knopf zweit" href={url('wiederholen')} data-kw-wh hidden>Heute wiederholen</a>
         <span class="leise" data-kw-weiter-info>Fünf Minuten vor dem Start: Auftrag, Ausrüstung, Regeln.</span>
       </div>
-      <p class="plan-heute" data-kw-plan hidden></p>
+      <p class="sichern-hinweis" data-kw-sichern hidden></p>
+      <section class="lotse" data-kw-lotse hidden aria-labelledby="lotse-titel">
+        <h2 id="lotse-titel">Dein Stand heute</h2>
+        <ul class="lotse-zeilen" data-lotse-zeilen></ul>
+        <h3 class="lotse-unter">Heute dran</h3>
+        <ol class="lotse-auftrag" data-lotse-auftrag></ol>
+      </section>
       <div class="rangleiste" aria-label="Dein Rang">
         <div class="rang-zeile"><b data-kw-level>Neuling</b><span class="leise" data-kw-naechster></span></div>
         <div class="balken"><span data-kw-balken></span></div>
@@ -52,7 +58,7 @@ import { SEITE, url } from '../config';
         <li><strong>Selbst tun.</strong> Ein simuliertes Terminal im Browser und Aufgaben auf deinem eigenen Linux. Prüfungsfragen sind oft so gebaut, dass nur weiterkommt, wer den Befehl wirklich schon getippt hat.</li>
         <li><strong>Wiederholen mit Abstand.</strong> Was du gelernt hast, kommt nach einem Tag, drei Tagen, einer Woche und so weiter zurück, gemischt über alle Themen.</li>
         <li><strong>Prüfen wie in echt.</strong> Probeprüfungen mit Zeitlimit, gewichtet wie die echten Prüfungen, mit Auswertung nach Lernziel.</li>
-        <li><strong>Mit Plan zum Termin.</strong> Der <a href={url('planer')}>Lernplaner</a> rechnet aus deiner Lernzeit einen realistischen Prüfungstermin aus, verteilt die Missionen bis dahin und gibt dir den Plan als Datei für deinen Kalender.</li>
+        <li><strong>Mit Plan zum Termin.</strong> Der <a href={url('planer')}>Lernplaner</a> rechnet aus deiner Lernzeit einen realistischen Prüfungstermin aus, verteilt die Missionen bis dahin und gibt dir den Plan als Datei für deinen Kalender. Hier auf der Startseite siehst du dann, wie viel Zeit bleibt, ob du im Plan bist und was heute dran ist.</li>
       </ul>
       <p><a href={url('briefing')}>Missionsbriefing: was du mitbringen solltest und welche Regeln gelten.</a><br><a href={url('ueber')}>Warum genau so? Die Studienlage und ihre Grenzen.</a></p>
     </div>
@@ -60,8 +66,9 @@ import { SEITE, url } from '../config';
 </Basis>
 
 <script>
-  import { aktuelleMission, aktuellerPlan, beiAenderung, heute, laden, level, wiederholungen, xpGesamt } from '../scripts/engine';
-  import { datumLang, kurzfassung } from '../scripts/planer';
+  import { aktuelleMission, aktuellerPlan, basisErneuern, beiAenderung, heute, laden, letzteSitzung, level, planEinstellungen, planStand, protokoll, sicherungFaellig, wiederholungen, xpGesamt } from '../scripts/engine';
+  import { datumLang, differenz, kurzfassung, lerntageBis, PRUEFUNGEN, termine } from '../scripts/planer';
+  import { quoten, schwaechen, trefferAusProben } from '../scripts/schwaechen';
   import { KAMPAGNEN, LEVEL, missionenVon } from '../data/kampagne';
   import { url } from '../config';
   function zeigen() {
@@ -92,16 +99,7 @@ import { SEITE, url } from '../config';
     }
     const n = Object.values(wiederholungen()).filter((e) => e.faellig <= heute()).length;
     document.querySelector<HTMLElement>('[data-kw-wh]')!.hidden = n === 0;
-    const plan = aktuellerPlan();
-    const planEl = document.querySelector<HTMLElement>('[data-kw-plan]')!;
-    planEl.hidden = !plan || !!plan.fehler;
-    if (plan && !plan.fehler) {
-      const t = plan.tage.find((x) => x.datum >= heute());
-      const text = !t ? 'Im Lernplan steht nichts mehr an.' : t.datum === heute() ? `Heute im Lernplan: ${kurzfassung(t)}.` : `Heute ist kein Lerntag. Als Nächstes im Lernplan, ${datumLang(t.datum, true)}: ${kurzfassung(t)}.`;
-      planEl.innerHTML = '';
-      const a = document.createElement('a'); a.href = url('planer'); a.textContent = 'Zum Plan';
-      planEl.append(text + ' ', a);
-    }
+    lotse();
     KAMPAGNEN.forEach((k) => {
       const el = document.querySelector<HTMLElement>(`[data-kk="${k.id}"]`);
       if (!el) return;
@@ -112,6 +110,103 @@ import { SEITE, url } from '../config';
       el.querySelector('[data-kk-knopf]')!.textContent = liste.length === 0 ? 'Lehrplan ansehen' : fertig === 0 ? 'Kampagne ansehen' : m.bereit && !z.missionen[m.id] ? `Weiter mit ${m.nr}` : 'Kampagne ansehen';
     });
   }
+  // ---------- Lotse: Restzeit, Soll und Ist, letzte Sitzung, Tagesauftrag ----------
+  const el = <T extends HTMLElement = HTMLElement>(tag: string, text = '', attrs: Record<string, string> = {}) => {
+    const e = document.createElement(tag) as T; if (text) e.textContent = text;
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    return e;
+  };
+  const link = (text: string, href: string) => el<HTMLAnchorElement>('a', text, { href });
+  const zeile = (...teile: (string | Node)[]) => { const li = el('li'); li.append(...teile); return li; };
+  const mehrzahl = (n: number, eins: string, viele: string) => `${n} ${n === 1 ? eins : viele}`;
+  let schwachText = '';
+
+  function lotse() {
+    const z = laden(); const t = heute();
+    const box = document.querySelector<HTMLElement>('[data-kw-lotse]')!;
+    const zeilen = box.querySelector<HTMLElement>('[data-lotse-zeilen]')!;
+    const auftrag = box.querySelector<HTMLElement>('[data-lotse-auftrag]')!;
+    const e = planEinstellungen();
+    const plan = aktuellerPlan();
+    const hatFortschritt = Object.keys(z.missionen).length > 0 || Object.keys(z.wiederholen ?? {}).length > 0;
+    box.hidden = !hatFortschritt && !e;
+    zeilen.innerHTML = ''; auftrag.innerHTML = '';
+
+    // Sicherung
+    const sichern = document.querySelector<HTMLElement>('[data-kw-sichern]')!;
+    sichern.hidden = !sicherungFaellig(z);
+    if (!sichern.hidden) {
+      sichern.innerHTML = '';
+      sichern.append(z.gesichert ? `Zuletzt gesichert am ${datumLang(heute(new Date(z.gesichert)))}. ` : 'Dein Fortschritt ist noch nie gesichert worden. ',
+        'Er liegt nur in diesem Browser. ', link('Jetzt sichern', url('fortschritt#sichern')));
+    }
+    if (box.hidden) return;
+
+    // Restzeit und Soll/Ist
+    if (!e || !plan || plan.fehler) {
+      zeilen.append(zeile('Noch kein Lernplan. ', link('Trag deinen Prüfungstermin ein', url('planer')), ', dann siehst du hier, wie viel Zeit bleibt und ob du im Plan bist.'));
+    } else {
+      for (const tm of termine(plan, t).slice(0, 2)) {
+        const name = PRUEFUNGEN.find((p) => p.id === tm.id)!.name;
+        const tage = differenz(t, tm.datum); const lt = lerntageBis(e.tage, t, tm.datum);
+        zeilen.append(zeile(el('strong', tage === 0 ? `Heute: ${name}.` : `Noch ${mehrzahl(tage, 'Tag', 'Tage')} bis ${name}`),
+          tage === 0 ? ' Viel Erfolg!' : `, ${datumLang(tm.datum, true)}${tm.vorgeschlagen ? ' (Vorschlag des Planers)' : ''}. Davon ${mehrzahl(lt, 'Lerntag', 'Lerntage')}.`));
+      }
+      const si = planStand();
+      if (si && si.geplant) {
+        const li = zeile();
+        if (si.differenz < 0) {
+          li.append(el('strong', `${mehrzahl(-si.differenz, 'Mission', 'Missionen')} hinter dem Plan.`),
+            ` ${si.fertig} von ${si.geplant} geplanten Missionen geschafft. Die verpassten verteilt der Plan schon auf die nächsten Lerntage.`);
+          const k = el('div', '', { class: 'lotse-knoepfe' });
+          const b = el<HTMLButtonElement>('button', 'Plan ab heute neu aufstellen', { type: 'button', class: 'knopf zweit klein' });
+          b.addEventListener('click', () => basisErneuern());
+          k.append(b, link('Lernzeit oder Termin ändern', url('planer')));
+          li.append(k);
+        } else {
+          li.append(el('strong', si.differenz > 0 ? `${mehrzahl(si.differenz, 'Mission', 'Missionen')} vor dem Plan.` : 'Im Plan.'),
+            ` ${si.fertig} von ${si.geplant} geplanten Missionen geschafft.`);
+        }
+        zeilen.append(li);
+      }
+    }
+
+    // Letzte Sitzung
+    const ls = letzteSitzung(z);
+    if (ls) {
+      const vor = differenz(ls.tag, t);
+      const was = [ls.minuten ? `${ls.minuten} Minuten` : '', ls.antworten ? mehrzahl(ls.antworten, 'Antwort', 'Antworten') : ''].filter(Boolean).join(', ');
+      zeilen.append(zeile(vor === 0 ? `Heute gelernt${was ? `: ${was}` : ''}.`
+        : `Zuletzt gelernt: ${datumLang(ls.tag, true)}${vor > 1 ? ` (vor ${vor} Tagen)` : ' (gestern)'}${was ? `, ${was}` : ''}.`));
+    }
+
+    // Tagesauftrag: erst Abrufen, dann Neues, dann Schwachstellen
+    const n = Object.values(wiederholungen()).filter((x) => x.faellig <= t).length;
+    if (n) auftrag.append(zeile(link(`${mehrzahl(n, 'fällige Karte', 'fällige Karten')} wiederholen`, url('wiederholen')), ' (zuerst, als Einstieg)'));
+    const heuteTag = plan && !plan.fehler ? plan.tage.find((x) => x.datum >= t) : undefined;
+    if (heuteTag && heuteTag.datum === t) {
+      const m = heuteTag.aufgaben.find((a) => a.art === 'mission' || a.art === 'generalprobe' || a.art === 'wiederholung');
+      const li = zeile(`Lernplan: ${kurzfassung(heuteTag)}. `);
+      if (m?.mission) li.append(link(`Zu ${m.titel}`, url(`mission/${m.mission}`)));
+      auftrag.append(li);
+    } else {
+      const m = aktuelleMission(Object.keys(z.missionen).some((id) => id.startsWith('l2-')) ? 'lpic2' : 'lpic1');
+      if (heuteTag) auftrag.append(zeile(`Heute ist kein Lerntag. Als Nächstes, ${datumLang(heuteTag.datum, true)}: ${kurzfassung(heuteTag)}.`));
+      if (m.bereit && !z.missionen[m.id]) auftrag.append(zeile(heuteTag ? 'Wer trotzdem will: ' : 'Weiter mit ', link(`Mission ${m.nr}: ${m.titel}`, url(`mission/${m.id}`))));
+    }
+    if (schwachText) auftrag.append(zeile(link('Schwachstellen üben', url('wiederholen?modus=schwach')), `: ${schwachText}`));
+    if (!auftrag.children.length) auftrag.append(zeile('Für heute ist nichts offen.'));
+  }
+
+  // Schwachstellen kommen aus dem Protokoll (asynchron), danach Lotse neu zeichnen
+  (async () => {
+    const z = laden(); const log = await protokoll.alle();
+    const erstes = log[0]?.t ?? '9999';
+    const s = schwaechen(quoten([...trefferAusProben((z.proben ?? []).filter((p) => p.am < erstes)), ...log.filter((a) => a.ziel).map((a) => ({ ziel: a.ziel!, ok: a.ok, t: a.t }))]));
+    schwachText = s.slice(0, 2).map((x) => `${x.ziel} ${x.titel} (${x.richtig} von ${x.gesamt} richtig)`).join(', ');
+    if (schwachText) lotse();
+  })();
+
   zeigen();
   beiAenderung(zeigen);
 </script>
@@ -123,7 +218,15 @@ import { SEITE, url } from '../config';
   .leise-text { color: var(--leise); }
   .weiter { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: 1.6rem 0 2rem; }
   .rangleiste { max-width: 24rem; }
-  .plan-heute { margin: -0.8rem 0 1.6rem; padding: 0.5rem 0.9rem; border-left: 3px solid var(--akzent); background: var(--flaeche-leicht); border-radius: 0 var(--radius-klein) var(--radius-klein) 0; max-width: 42rem; }
+  .lotse { margin: -0.6rem 0 1.8rem; padding: 0.9rem 1.2rem; border-left: 3px solid var(--akzent); background: var(--flaeche-leicht); border-radius: 0 var(--radius) var(--radius) 0; max-width: 42rem; }
+  .lotse h2 { font-size: 1.15rem; margin: 0 0 0.4rem; }
+  .lotse-unter { font-size: 1rem; margin: 0.8rem 0 0.3rem; }
+  .lotse-zeilen { list-style: none; padding: 0; margin: 0; }
+  .lotse-zeilen :global(li) { margin: 0.25rem 0; }
+  .lotse-auftrag { margin: 0; padding-left: 1.3rem; }
+  .lotse-auftrag :global(li) { margin: 0.2rem 0; }
+  .lotse :global(.lotse-knoepfe) { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: center; margin: 0.4rem 0 0.2rem; }
+  .sichern-hinweis { margin: -0.6rem 0 1.2rem; padding: 0.5rem 0.9rem; border-left: 3px solid var(--warnung); background: var(--flaeche-leicht); border-radius: 0 var(--radius-klein) var(--radius-klein) 0; max-width: 42rem; }
   .rang-zeile { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.4rem; font-size: 0.95rem; }
   .balken { height: 8px; background: var(--tief); border-radius: 4px; overflow: hidden; border: 1px solid var(--flaeche); }
   .balken span { display: block; height: 100%; width: 0; background: var(--akzent); transition: width 0.6s; }

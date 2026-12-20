@@ -1,6 +1,13 @@
 // Gemeinsame Logik für alle Prüfungs-Stationen auf einer Missionsseite.
-import { beiAenderung, checkBestanden, checkBestehen, checkUebersprungen, checkUeberspringen, fehlversuch, istFreigeschaltet, laden, setOhneHardware } from './engine';
-import { vorherige } from '../data/kampagne';
+import { antwortMerken, beiAenderung, checkBestanden, checkBestehen, checkUebersprungen, checkUeberspringen, fehlversuch, istFreigeschaltet, laden, setOhneHardware } from './engine';
+import { ALLE_MISSIONEN, vorherige } from '../data/kampagne';
+
+/** Antwort einer Prüfung ins Protokoll. Bestätigungen und Probeprüfungen zählen nicht (Proben melden jede Frage selbst). */
+function merken(el: HTMLElement, mid: string, cid: string, ok: boolean) {
+  if (el.querySelector('[data-kw-bestaetigung], [data-kw-probe]')) return;
+  const ziele = ALLE_MISSIONEN.find((m) => m.id === mid)?.ziele ?? [];
+  antwortMerken({ art: 'station', ref: `${mid}/${cid}`, ziel: ziele.length === 1 ? ziele[0] : undefined, ok });
+}
 
 export interface Station {
   el: HTMLElement;
@@ -32,11 +39,13 @@ export function station(el: HTMLElement): Station {
     bestehen(text = 'Bestanden.') {
       if (s.gesperrt()) return;
       checkBestehen(mid, cid);
+      merken(el, mid, cid, true);
       s.melden(text, 'gut');
       markieren(el);
     },
     fehl(text) {
       if (!s.bestanden()) fehlversuch(mid, cid);
+      merken(el, mid, cid, false);
       s.melden(text, 'fehler');
     },
     darf: () => !mid || istFreigeschaltet(mid),

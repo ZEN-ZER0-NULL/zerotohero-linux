@@ -16,6 +16,7 @@ Kurs „0 to Hero – Linux“: interaktive Vorbereitung auf LPIC-1, LPIC-2 und 
 - Akt 11 (Topic 210) nutzt das Modul `shell-clients.ts` (Welt-Option `clients`): dhcpd auf werkstatt mit den Clients laser, max-pc, drucker2 und scanner-h2 (Halle 2 hinter dem Relay 192.168.20.1), radvd, PAM mit pamtester, SSSD gegen srv1, LDAP auf srv1 (Admin cn=admin,dc=lab,dc=example,dc=org / Verzeichnis2026, tom und sabine Lager2026) und slapd auf werkstatt (Admin-Passwort geheim).
 - Akt 12 (Topic 211) nutzt das Modul `shell-mail.ts` (Welt-Option `mail`): Postfix auf werkstatt (lab.example.org, max-pc 192.168.1.41 als Client), Dovecot mit Pigeonhole, LMTP-Übergabe, Benutzer lena (geheim), max (passwort), anna (Buero2026), tom (Lager2026), Beispielmails in ~/mails.
 - Akt 13 (Topic 212) nutzt das Modul `shell-schutz.ts` (Welt-Option `schutz`): Router mit enp3s0 im Lagernetz 10.20.0.0/16 (Lagerrechner 10.20.0.50), iptables und ip6tables, vsftpd und Pure-FTPd mit /srv/ftp, sshd-Anmeldeprüfung mit Max' Schlüssel (~/max_id_ed25519.pub), fail2ban mit Angreifer 203.0.113.66 im auth.log, OpenVPN mit fertiger PKI in /etc/openvpn/easy-rsa.
+- Lernbegleiter (Dezember 2026, Plan im Thread „Aufwand für Selfhost-Lern-App einschätzen“): Etappe 1 bis 4 fertig. Sicherung als Datei, `navigator.storage.persist()`, Lernzeit und Tagesübersicht in `Zustand.tage`, Antwortprotokoll im IndexedDB (`src/scripts/protokoll.ts`), Ausgangsplan `plan.basis` für Soll und Ist, Lotse auf der Startseite, Schwachstellen-Runde unter Wiederholen. Offen: Etappe 5 (optionaler Sync-Server mit PocketBase nach dem Muster von zerotohero-health).
 - **Als Nächstes: Betatests von Kurs 2.** Danach LPIC-3.
 - LPIC-3: nur geplant. Labore dort nur in echten VMs (siehe CONTRIBUTING, Abschnitt Labore). Vor dem ersten Akt prüfen, welche Version der Lernziele gilt: Die LPI-Übersichtsseite nannte im November 2026 andere Themen als das Wiki (303-300 v3.0).
 - Zuordnung LPIC-2: Prüfung 201 = Topics 200 bis 206, Prüfung 202 = Topics 207 bis 212. In Texten nicht verwechseln.
@@ -89,6 +90,10 @@ In `src/scripts/shell.ts`, genau wie bei `shell-speicher.ts` und `shell-netzwerk
 - Schutz-Welten setzen `kern: {}`, sonst fehlt /proc/sys und `sysctl:` greift nicht. Regeln prüft der Schlüssel `ipt:TABELLE:KETTE~REGEX` (IPv6 `ip6t:`), nicht `iptables:`.
 - Pure-FTPd: Debian legt NoAnonymous=yes an (nicht gegen ein echtes System geprüft). Der Prozess heißt nur `pure-ftpd (SERVER)`, die Optionen stehen im Journal (`Running: …`).
 - Versionen in shell-pakete.ts für iptables, vsftpd, pure-ftpd, fail2ban, openvpn und easy-rsa sind nicht gegen die Action geprüft. easy-rsa 3.1.0 auf Debian legt bei build-client-full keine inline-Datei an (nicht geprüft).
+
+- Lernhistorie: `speichern(z, true)` schreibt ohne `lth:change`, damit die Lernzeit nicht jede Minute alle Anzeigen neu zeichnet. Antworten gehen über `antwortMerken()` (Tagesübersicht synchron, Protokoll asynchron). Bestätigungen und die Station einer Probe zählen nicht, die Probe meldet jede Frage selbst.
+- `planSetzen()` hält den Plan als Ausgangsplan fest. Nur das Abhaken einer Wiederholung lässt ihn stehen, jede andere Änderung der Einstellungen stellt ihn neu auf. Ältere Pläne ohne `basis` bekommen beim ersten `planStand()` einen.
+- Im Skript der Startseite stehen Hilfsfunktionen als `const`. Aufrufe von `zeigen()` gehören ans Ende des Skripts, sonst greift der Bündler auf noch nicht belegte Namen zu.
 
 ## Testbefehle
 
