@@ -182,6 +182,6 @@ $ dnf ___`}
 <Labor id="labor" titel="Aufgabe im Labor: Deine RPM-VM"
   aufgabe="Führe in deiner AlmaLinux- oder Rocky-VM diesen Befehl aus und füge die Ausgabe ein."
   befehl="dnf repolist"
-  muster={['repo id', '\\b(baseos|appstream)\\b']}
+  muster={['(repo id|Paketquellenkennung)', '\\b(baseos|appstream)\\b']}
   hilfe={[{ wenn: '\\bepel\\b', text: 'EPEL ist bei dir schon eingeschaltet.' }]}
   erfolg="Das sind die Quellen deiner RPM-VM." />

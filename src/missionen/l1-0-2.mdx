@@ -21,6 +21,10 @@ spick:
     v: "VirtualBox"
   - t: "Linux"
     v: "KVM mit virt-manager (Benutzer in die Gruppe libvirt)"
+  - t: "virt-manager vorbereiten"
+    v: "systemctl enable --now libvirtd · virsh net-autostart default · virsh net-start default"
+  - t: "Debian-Installer"
+    v: "Graphical install · English, en_US.UTF-8, Tastatur German · Root-Passwort leer · Guided - use entire disk, eine Partition, ohne LVM · Xfce, SSH server, standard system utilities · GRUB auf /dev/vda oder /dev/sda"
   - t: "Nach der Installation"
     v: "Herunterfahren, Snapshot „frisch installiert“"
   - t: "Welches System?"
@@ -44,7 +48,7 @@ import Labor from '../components/Labor.astro';
 Linux lernst du nicht durch Lesen, sondern indem du Dinge kaputtmachst und wieder reparierst. Dafür brauchst du ein System, bei dem das egal ist. **Deine Mission: Richte zwei virtuelle Maschinen ein, eine mit Debian und eine mit AlmaLinux.**
 
 <Hinweis titel="Kein Prüfungsstoff">
-Wie man ein Labor aufbaut, fragt die LPIC-Prüfung nicht ab. VirtualBox, UTM, Hyper-V und Snapshots kommen dort nicht vor. Diese Mission hat nur einen Zweck: Danach kannst du **jede Aufgabe aus diesem Kurs** auf einem echten System nachmachen. Die Anleitung unten gibt es für Windows, macOS und Linux. Lies nur den Teil für deinen Computer.
+Wie man ein Labor aufbaut, fragt die LPIC-Prüfung nicht ab. VirtualBox, UTM, Hyper-V und Snapshots kommen dort nicht vor. Diese Mission hat nur einen Zweck: Danach kannst du **jede Aufgabe aus diesem Kurs** auf einem echten System nachmachen. Das passende Programm findest du unten für Windows, macOS und Linux, lies nur den Teil für deinen Computer. Das Anlegen der VM ist bisher nur für **Linux mit virt-manager** Schritt für Schritt beschrieben. Der Weg durch den Debian-Installer ist überall derselbe.
 </Hinweis>
 
 ## Warum eine virtuelle Maschine
@@ -129,9 +133,11 @@ VirtualBox läuft inzwischen auch auf Apple-Chips, aber nur mit ARM-Gästen und 
 
 1. Prüfen, ob der Prozessor Virtualisierung kann: `grep -cE 'vmx|svm' /proc/cpuinfo`. Eine Zahl größer als 0 heißt ja.
 2. Installieren: auf Debian und Ubuntu `sudo apt install virt-manager`, auf Fedora `sudo dnf install virt-manager`, auf Arch `sudo pacman -S virt-manager qemu-full dnsmasq`.
-3. Deinen Benutzer in die Gruppe `libvirt` aufnehmen: `sudo usermod -aG libvirt $USER`, danach ab- und wieder anmelden. Falls der Dienst noch nicht läuft: `sudo systemctl enable --now libvirtd`.
-4. In virt-manager: **Neue virtuelle Maschine** › **Lokales Installationsmedium** › Abbild wählen. Das Netz **default** gibt der VM per NAT Zugang ins Internet.
-5. Snapshots findest du im VM-Fenster unter **Ansicht › Snapshots**.
+3. Den Dienst einschalten: `sudo systemctl enable --now libvirtd`. Auf Arch ist er nach der Installation noch aus.
+4. Deinen Benutzer in die Gruppe `libvirt` aufnehmen: `sudo usermod -aG libvirt $USER`, danach ab- und wieder anmelden.
+5. Das Netz **default** einschalten, das den VMs per NAT Zugang ins Internet gibt: `sudo virsh net-autostart default`, dann `sudo virsh net-start default`. Meldet der zweite Befehl, dass das Netz schon aktiv ist, passt alles.
+
+Wie du damit eine VM anlegst, steht weiter unten Schritt für Schritt.
 
 Zugegeben: Damit benutzt du schon vor Akt 1 die Befehle `apt`, `usermod` und `systemctl`. Was sie tun, lernst du im Kurs. Hier reicht es, sie abzuschreiben.
 
@@ -160,26 +166,127 @@ Wer es einfacher mag, nimmt **GNOME Boxes**. VirtualBox gibt es auch für Linux,
 - **AlmaLinux 9:** auf **almalinux.org** unter „Download“ die Version 9 und deine Architektur wählen (x86_64 oder aarch64), dann das **minimal**-Abbild.
 </Karte>
 
-<Karte nr={9} titel="VM 1: Debian">
-Lege eine VM an: **2 CPU-Kerne, 4 GB Arbeitsspeicher, 25 GB Festplatte.** Als Typ wählst du, falls gefragt, Linux und Debian (64-bit bzw. arm64). Bei der Installation:
+## VM 1: Debian Schritt für Schritt
 
-1. Ob du im Startmenü „Install“ oder „Graphical install“ wählst, ist egal. Beide führen zum selben System.
-2. Beim **Root-Passwort** lässt du das Feld leer. Dann sperrt Debian das Root-Konto, und dein eigener Benutzer darf mit `sudo` Befehle als Administrator ausführen. So arbeiten auch die Beispiele in diesem Kurs.
-3. Bei der Softwareauswahl nimmst du eine schlanke Oberfläche wie **Xfce** und den **SSH-Server**. Die Oberfläche brauchst du in Akt 1, um zwischen grafischem und Textmodus zu wechseln.
-4. Die Frage nach dem Bootloader beantwortest du mit Ja und wählst die virtuelle Platte (meist `/dev/sda` oder `/dev/vda`).
+<Karte nr={9} titel="Die Eckdaten">
+Mit diesen Werten passen alle Aufgaben im Kurs, egal welches Programm du benutzt:
+
+| Einstellung | Wert |
+|---|---|
+| Name | `debian12` |
+| Typ, falls gefragt | Linux, Debian 12 (64-bit bzw. arm64) |
+| Prozessor | 2 Kerne |
+| Arbeitsspeicher | 4 GB (4096 MB), bei knappem Speicher 2 GB |
+| Festplatte | 25 GB, **eine** Platte. Eine zweite kommt erst in Akt 4 dazu |
+| Netzwerk | NAT |
+
+Die virtuelle Platte wächst mit ihrem Inhalt. Sie belegt auf deinem Computer also nicht sofort 25 GB.
 </Karte>
 
-<Karte nr={10} titel="VM 2: AlmaLinux 9">
-AlmaLinux ist ein kostenloser Nachbau von Red Hat Enterprise Linux. Lege eine zweite VM an: **2 CPU-Kerne, 2 GB Arbeitsspeicher, 25 GB Festplatte**, als Typ Linux und Red Hat (64-bit) bzw. Linux. Im Installer:
+<Karte nr={10} titel="Linux: Die VM in virt-manager anlegen">
+1. **Datei › Neue virtuelle Maschine**, dann **Lokales Installationsmedium**.
+2. **Durchsuchen › Lokal durchsuchen** und das Debian-Abbild wählen. Darunter muss **Debian 12** als Betriebssystem stehen. Falls nicht, Haken bei der automatischen Erkennung weg und `debian12` eintippen. Warnt virt-manager vor fehlenden Suchberechtigungen für den Pfad, antworte mit **Ja**.
+3. Speicher **4096**, CPUs **2**.
+4. Datenträger-Image mit **25** GiB erstellen.
+5. Name `debian12`. Unter **Netzwerk Auswahl** muss das virtuelle Netzwerk **default** (NAT) stehen. Dann **Fertig**.
 
-1. **Installationsziel** anklicken und mit „Fertig“ bestätigen, auch wenn du nichts änderst.
-2. **Netzwerk & Hostname:** die Netzwerkkarte auf **Ein** schalten.
-3. Einen Benutzer anlegen und den Haken **„Diesen Benutzer zum Administrator machen“** setzen. Damit kommt der Benutzer in die Gruppe `wheel` und darf `sudo` verwenden.
+Alles andere bleibt auf der Vorgabe, auch die Firmware **BIOS**. Mit UEFI lassen sich interne Snapshots je nach Version und Einrichtung nicht anlegen.
+
+Die VM startet sofort. Hält sie Maus und Tastatur fest, gibst du beide mit Strg+Alt links wieder frei.
+</Karte>
+
+<Merke>virt-manager: lokales Abbild, Debian 12, 4096 MB, 2 CPUs, 25 GiB, Netz default. Firmware BIOS lassen.</Merke>
+
+<Karte nr={11} titel="Installer: Start und Sprache">
+**Zuerst das Startmenü:** Klick in das VM-Fenster, wähle mit den Pfeiltasten **Graphical install** und drück Enter. Ab dann bedienst du alles mit der Maus: Eintrag anklicken, dann **Continue**. Mit **Go Back** kommst du zu früheren Fragen.
+
+Das System installierst du auf **Englisch**. Befehle, Handbuchseiten und fast alle Hilfe im Netz sind englisch, und du gewöhnst dich an die Meldungen. Der Simulator im Kurs zeigt viele davon auf Deutsch, der Sinn ist derselbe.
+
+| Frage | Deine Antwort |
+|---|---|
+| Select a language | **English** |
+| Select your location | other › Europe › Germany (oder dein Land) |
+| Configure locales | United States, `en_US.UTF-8` |
+| Keymap to use | **German**, passend zu deiner Tastatur |
+
+Der Standort bestimmt die Zeitzone. Die Tastatur ist davon unabhängig: Bleibt sie auf American English, sind später Y und Z vertauscht.
+
+Bleibt der Bildschirm schwarz, nimm im Startmenü **Install**. Der Textmodus stellt dieselben Fragen: Pfeiltasten und Tab zum Bewegen, Leertaste zum Ankreuzen, Enter zum Bestätigen.
+</Karte>
+
+<Merke>Graphical install. Sprache English, Standort dein Land, Locale en_US.UTF-8, Tastatur German.</Merke>
+
+<Karte nr={12} titel="Installer: Name und Benutzer">
+| Frage | Deine Antwort |
+|---|---|
+| Hostname | `debian` |
+| Domain name | leer lassen |
+| **Root password** | **leer lassen, auch bei der Bestätigung** |
+| Full name for the new user | beliebig |
+| Username for your account | klein, nur Buchstaben und Ziffern, etwa `lena` |
+| Password for the new user | eines, das du dir merkst. Du brauchst es für `sudo` |
+
+Das leere Root-Passwort ist die wichtigste Stelle: Debian sperrt dann das Root-Konto, und dein Benutzer darf mit `sudo` Befehle als Administrator ausführen. So arbeiten auch die Beispiele in diesem Kurs.
+</Karte>
+
+<Merke>Root-Passwort leer lassen. Nur dann richtet Debian sudo für deinen Benutzer ein.</Merke>
+
+<Karte nr={13} titel="Installer: Die Platte aufteilen">
+1. **Guided - use entire disk.** Nicht die Varianten mit LVM oder Verschlüsselung (encrypted LVM).
+2. Es gibt nur eine Platte zur Auswahl: in virt-manager heißt sie `vda`, in anderen Programmen meist `sda`.
+3. **All files in one partition.** Eine Partition für Swap legt der Installer zusätzlich an.
+4. **Finish partitioning and write changes to disk.**
+5. „Write the changes to disks?“ Hier ist **No** vorausgewählt. Wähle **Yes**.
+
+Dein eigener Computer ist dabei nicht in Gefahr. Der Installer sieht nur die virtuelle Platte der VM.
+</Karte>
+
+<Karte nr={14} titel="Installer: Pakete und Bootloader">
+1. Weitere Installationsmedien einlesen (Scan extra installation media): **No**.
+2. Debian archive mirror: dein Land, dann `deb.debian.org`. HTTP proxy leer lassen.
+3. Participate in the package usage survey: **No** genügt.
+4. **Choose software to install.** Ein Klick setzt oder entfernt das Häkchen. Am Ende sind genau diese angehakt:
+   - Debian desktop environment
+   - **Xfce** (bei **GNOME** das Häkchen entfernen, falls es gesetzt ist)
+   - **SSH server**
+   - standard system utilities
+5. Install the GRUB boot loader: **Yes**, und als Gerät die virtuelle Platte wählen (`/dev/vda` oder `/dev/sda`), nicht „Enter device manually“. Bei einer VM mit UEFI entfällt diese Frage.
+6. Installation complete: **Continue**. Die VM startet neu.
+
+Die Oberfläche brauchst du in Akt 1, um zwischen grafischem und Textmodus zu wechseln.
+</Karte>
+
+<Merke>Guided, ganze Platte, eine Partition, ohne LVM. Xfce statt GNOME, dazu SSH server und standard system utilities. GRUB auf die virtuelle Platte.</Merke>
+
+<Karte nr={15} titel="Kontrolle: Passt alles?">
+Melde dich an, öffne ein Terminal und prüf die vier Punkte, auf die es ankommt:
+
+| Befehl | Was erscheinen soll |
+|---|---|
+| `cat /etc/os-release` | `VERSION_ID="12"` |
+| `sudo whoami` | nach deinem Passwort: `root` |
+| `systemctl get-default` | `graphical.target` |
+| `systemctl is-active ssh` | `active` |
+
+**„… is not in the sudoers file“ oder „sudo: command not found“?** Dann hast du doch ein Root-Passwort vergeben. So holst du es nach: `su -` und das Root-Passwort eingeben, dann `apt install sudo` und `adduser lena sudo` (mit deinem Benutzernamen). Danach ab- und wieder anmelden.
+
+**Fehlt etwas anderes?** Neu installieren dauert nicht lange und schadet nichts. Du übst dabei gleich noch einmal.
+</Karte>
+
+## VM 2 und Snapshots
+
+<Karte nr={16} titel="VM 2: AlmaLinux 9">
+AlmaLinux ist ein kostenloser Nachbau von Red Hat Enterprise Linux. Lege eine zweite VM an: **2 CPU-Kerne, 2 GB Arbeitsspeicher, 25 GB Festplatte**, als Typ Linux und Red Hat (64-bit) bzw. Linux. In virt-manager gehst du vor wie bei Debian, nur mit dem Namen `alma9` und **2048** MB Speicher. Im Installer:
+
+1. Sprache **English**, wie bei Debian. Danach unter **Keyboard** das deutsche Layout hinzufügen und nach oben schieben, unter **Time & Date** deine Zeitzone wählen.
+2. **Installation Destination** anklicken und mit **Done** bestätigen, auch wenn du nichts änderst.
+3. **Network & Host Name:** die Netzwerkkarte auf **On** schalten.
+4. Unter **User Creation** einen Benutzer anlegen und den Haken **Make this user administrator** setzen. Damit kommt der Benutzer in die Gruppe `wheel` und darf `sudo` verwenden.
 
 Diese VM bleibt ohne grafische Oberfläche. Nach dem Neustart meldest du dich direkt im Textmodus an.
 </Karte>
 
-<Karte nr={11} titel="Sofort danach: Snapshot">
+<Karte nr={17} titel="Sofort danach: Snapshot">
 Sobald beide Systeme laufen und du dich anmelden kannst, fährst du sie mit `sudo poweroff` herunter und legst je einen Snapshot an. Nenn ihn **frisch installiert**. Wenn später etwas schiefgeht, ist das dein Rettungsanker.
 
 | Programm | Wo |
@@ -187,21 +294,24 @@ Sobald beide Systeme laufen und du dich anmelden kannst, fährst du sie mit `sud
 | VirtualBox | VM auswählen › Sicherungspunkte (Snapshots) › Erstellen |
 | Hyper-V | Rechtsklick auf die VM › Prüfpunkt |
 | UTM | Tab Snapshots, ältere Versionen: Clone |
-| virt-manager | VM-Fenster › Ansicht › Snapshots › Plus-Zeichen |
+| virt-manager | VM-Fenster › Ansicht › Schnappschüsse › Plus-Zeichen, Modus **intern** |
 
-Zum Wiederherstellen wählst du denselben Snapshot und klickst auf Wiederherstellen bzw. Anwenden.
+Zum Wiederherstellen wählst du denselben Snapshot und klickst auf Wiederherstellen bzw. Anwenden, in virt-manager auf das Startsymbol.
+
+**Zu virt-manager:** Neuere Versionen schlagen den Modus „extern“ vor. Nimm **intern**: Dann liegt der Snapshot mit in der Datei der virtuellen Platte, und es entstehen keine Zusatzdateien. Bleib danach bei einem Modus, virt-manager rät davon ab, beide zu mischen.
 </Karte>
 
 <Merke>Debian 12 mit Xfce, AlmaLinux 9 minimal, Benutzer mit sudo-Rechten, danach Snapshot „frisch installiert“.</Merke>
 
 <Quiz id="k3" titel="Kurzcheck: Installation" fragen={[
   { frage: 'Was passiert, wenn du bei der Debian-Installation kein Root-Passwort vergibst?', richtig: 'Das Root-Konto wird gesperrt, und dein Benutzer bekommt sudo-Rechte.', falsch: ['Root hat dann gar kein Passwort und jeder kann sich anmelden.', 'Die Installation bricht ab.'], erklaerung: 'Das ist der empfohlene Weg: Administratorrechte nur gezielt mit sudo.' },
+  { frage: 'Der Installer in der VM warnt, dass er die Festplatte überschreibt. Was wird dabei gelöscht?', richtig: 'Nur die virtuelle Platte der VM', falsch: ['Die Festplatte deines Computers', 'Alle Snapshots und Abbilder deiner anderen VMs'], erklaerung: 'Die VM sieht nur die Platte, die der Hypervisor ihr gibt. Darum heißt sie dort auch anders, etwa /dev/vda.' },
   { frage: 'Warum überspringst du in VirtualBox die unbeaufsichtigte Installation?', richtig: 'Damit du die Installation selbst durchläufst, statt VirtualBox sie erledigen zu lassen.', falsch: ['Weil die VM sonst keinen Internetzugang bekommt.', 'Weil sonst kein Snapshot angelegt werden kann.'], erklaerung: 'Die unbeaufsichtigte Installation legt selbst Benutzer und Passwörter an. Du sollst aber sehen, was der Installer fragt.' },
 ]} />
 
 ## Plan B: Labor in der Cloud
 
-<Karte nr={12} titel="Wenn dein Rechner zu schwach ist">
+<Karte nr={18} titel="Wenn dein Rechner zu schwach ist">
 Schafft dein Computer keine VM, kannst du eine Maschine bei einem Cloud-Anbieter mieten, etwa eine **EC2-Instanz bei Amazon Web Services** mit einem fertigen Abbild von Debian 12 oder AlmaLinux 9. Das ist bewusst nur ein Notbehelf:
 
 - Du brauchst ein **Konto mit Kreditkarte**. Abgerechnet wird nach Laufzeit. **Stoppe die Instanz** nach jeder Übung und lösche sie, wenn du fertig bist.
@@ -219,6 +329,8 @@ Führe die Befehle aus diesem Kurs nur in deinen VMs aus, nicht auf deinem Arbei
 
 <Hinweis titel="Ausgabe aus der VM herausbekommen">
 Kopieren zwischen VM und deinem Computer klappt anfangs oft nicht. Für die Aufgaben unten reicht die **Zeile, die mit `ID=` beginnt**, und die kannst du auch abtippen. In der Debian-VM kannst du diese Seite alternativ direkt im Browser der VM öffnen.
+
+Unter Linux mit virt-manager geht es bequemer: Zeig dir in der VM mit `ip -br addr` ihre Adresse an (meist `192.168.122.…`) und melde dich aus einem Terminal deines Computers mit `ssh lena@ADRESSE` an, mit deinem Benutzernamen. Dort funktioniert Kopieren wie gewohnt. Für eine gemeinsame Zwischenablage im VM-Fenster installierst du in der VM `sudo apt install spice-vdagent` und meldest dich neu an.
 </Hinweis>
 
 <Labor id="debian" titel="Aufgabe im Labor: Debian läuft"
