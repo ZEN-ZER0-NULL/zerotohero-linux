@@ -1,12 +1,105 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300">
-  <rect width="1200" height="300" fill="#121212"/>
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" fill="#6c7086">
-    <text x="60" y="70">lena@werkstatt:~$ systemctl get-default</text>
-    <text x="60" y="100" fill="#a6adc8">graphical.target</text>
-  </g>
-  <path d="M60 150 L105 185 L60 220" fill="none" stroke="#cba6f7" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M125 228 H185" stroke="#e6e6e6" stroke-width="14" stroke-linecap="round"/>
-  <text x="215" y="215" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="64" font-weight="700" fill="#e6e6e6">0 to Hero <tspan fill="#6c7086">–</tspan> <tspan fill="#cba6f7">Linux</tspan></text>
-  <text x="217" y="258" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="24" fill="#a6adc8">Dein Weg zu LPIC-1, LPIC-2 und LPIC-3 Security</text>
-  <text x="1140" y="70" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" fill="#6c7086">github.com/ZEN-ZER0-NULL/zerotohero-linux</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" role="img" aria-label="0 to Hero – Linux: Dein Weg zu LPIC-1, LPIC-2 und LPIC-3 Security" font-family="'JetBrains Mono','Cascadia Code',Consolas,Menlo,'DejaVu Sans Mono',monospace">
+<defs>
+<linearGradient id="t" x1="0" x2="1"><stop offset="0" stop-color="#f5f5f5"/><stop offset="1" stop-color="#c1a2e0"/></linearGradient>
+<radialGradient id="g"><stop offset=".55" stop-color="#a070d0" stop-opacity=".30"/><stop offset="1" stop-color="#a070d0" stop-opacity="0"/></radialGradient>
+<clipPath id="k"><circle cx="1010" cy="180" r="127"/></clipPath>
+</defs>
+<style>@keyframes b{50%{opacity:.25}}.l{animation:b 2.4s ease-in-out infinite}.m{animation-delay:.8s}.n{animation-delay:1.5s}@media (prefers-reduced-motion:reduce){.l{animation:none}}</style>
+<rect width="1280" height="360" rx="16" fill="#0e0e0e"/>
+<circle cx="683" cy="93" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="118" cy="53" r="1.4" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="768" cy="314" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="459" cy="35" r="0.8" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="876" cy="51" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="1148" cy="233" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="273" cy="130" r="1.4" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="1213" cy="47" r="1.4" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="832" cy="41" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="1160" cy="84" r="1" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="315" cy="292" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="651" cy="302" r="1.4" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="231" cy="313" r="1.4" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="404" cy="206" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="148" cy="304" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="441" cy="270" r="1.4" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="895" cy="176" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="948" cy="201" r="1" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="388" cy="140" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="634" cy="284" r="1" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="939" cy="163" r="1.4" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="261" cy="278" r="1" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="720" cy="93" r="1" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="100" cy="55" r="1.4" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="662" cy="190" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="1237" cy="270" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="160" cy="63" r="1" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="153" cy="47" r="1.4" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="654" cy="311" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="602" cy="213" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="66" cy="252" r="1" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="259" cy="268" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="608" cy="82" r="1.4" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="834" cy="216" r="1" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="360" cy="245" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="589" cy="86" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="590" cy="228" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="799" cy="134" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="380" cy="93" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="497" cy="22" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="393" cy="150" r="1" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="318" cy="230" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="1179" cy="179" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="1075" cy="332" r="1.4" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="130" cy="249" r="1.4" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="823" cy="219" r="1" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="232" cy="262" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="147" cy="113" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="922" cy="99" r="0.8" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="1250" cy="42" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="1180" cy="93" r="1.4" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="764" cy="330" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="445" cy="330" r="1" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="536" cy="193" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="991" cy="78" r="0.8" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="974" cy="261" r="1" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="195" cy="89" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="721" cy="151" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="350" cy="280" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="1101" cy="201" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="1132" cy="29" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="206" cy="149" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="362" cy="198" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="1129" cy="273" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="476" cy="329" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="840" cy="132" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="1029" cy="198" r="1.4" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="77" cy="159" r="1" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="416" cy="325" r="1" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="735" cy="202" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="229" cy="132" r="1" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="711" cy="120" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="23" cy="261" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="193" cy="77" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="428" cy="260" r="0.8" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="700" cy="60" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="968" cy="221" r="1.4" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="345" cy="103" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="329" cy="318" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="319" cy="329" r="1.4" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="737" cy="95" r="1.4" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="288" cy="26" r="0.8" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="230" cy="285" r="1.4" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="908" cy="115" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="535" cy="124" r="1" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="512" cy="316" r="1" fill="#c1a2e0" opacity="0.35"/>
+<circle cx="1134" cy="230" r="0.8" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="744" cy="250" r="1.4" fill="#c1a2e0" opacity="0.5"/>
+<circle cx="1078" cy="231" r="1.4" fill="#c1a2e0" opacity="0.2"/>
+<circle cx="1109" cy="93" r="1.4" fill="#c1a2e0" opacity="0.5"/>
+<g><circle cx="1010" cy="180" r="210" fill="url(#g)"/><circle cx="1010" cy="180" r="128" fill="#0a0a0a"/><g transform="translate(1010 180) scale(1.15) translate(-122 -189)"><path d="M60 150 L105 185 L60 220" fill="none" stroke="#b88ee6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><path class="l" d="M125 228 H185" stroke="#e8e8e8" stroke-width="14" stroke-linecap="round"/></g><circle cx="1010" cy="180" r="128" fill="none" stroke="#a070d0" stroke-width="2"/><circle cx="1010" cy="180" r="150" fill="none" stroke="#a070d0" stroke-opacity=".35" stroke-dasharray="3 11"/></g>
+<text x="72" y="104" font-size="20" letter-spacing="5" fill="#a070d0">ZEN // VOID · 0 TO HERO</text>
+<text x="66" y="196" font-size="94" font-weight="700" fill="url(#t)" textLength="400" lengthAdjust="spacingAndGlyphs">LINUX</text>
+<path d="M72 224h550" stroke="#6a5d82"/>
+<text x="72" y="262" font-size="20.0" fill="#c8c8c8">Dein Weg zu LPIC-1, LPIC-2 und LPIC-3 Security</text>
+<text x="72" y="300" font-size="17" fill="#6fdcb0">Terminal · Missionen · Bosskämpfe · Probeprüfungen</text>
 </svg>
