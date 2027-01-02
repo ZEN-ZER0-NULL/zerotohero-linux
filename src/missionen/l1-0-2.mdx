@@ -162,8 +162,16 @@ Wer es einfacher mag, nimmt **GNOME Boxes**. VirtualBox gibt es auch für Linux,
 ## Aufbauen
 
 <Karte nr={8} titel="Die Abbilder holen">
-- **Debian 12:** debian.org empfiehlt inzwischen Debian 13. Debian 12 findest du unter **cdimage.debian.org/cdimage/archive/latest-oldstable/**, dort im Ordner `amd64/iso-cd/` oder `arm64/iso-cd/` die Datei mit **netinst** im Namen (einige hundert MB, der Rest kommt während der Installation aus dem Netz).
-- **AlmaLinux 9:** auf **almalinux.org** unter „Download“ die Version 9 und deine Architektur wählen (x86_64 oder aarch64), dann das **minimal**-Abbild.
+Lade beide Abbilder direkt beim Hersteller. Für Intel und AMD nimmst du die linke Spalte, für ARM die rechte:
+
+| System | Intel/AMD | ARM | Welche Datei |
+|---|---|---|---|
+| **Debian 12** | [amd64](https://cdimage.debian.org/cdimage/archive/latest-oldstable/amd64/iso-cd/) | [arm64](https://cdimage.debian.org/cdimage/archive/latest-oldstable/arm64/iso-cd/) | `debian-12…netinst.iso` |
+| **AlmaLinux 9** | [x86_64](https://repo.almalinux.org/almalinux/9/isos/x86_64/) | [aarch64](https://repo.almalinux.org/almalinux/9/isos/aarch64/) | `AlmaLinux-9…minimal.iso` |
+
+Die Links führen in den Ordner mit der neuesten 12er- bzw. 9er-Version. Die Nummer hinter dem Punkt (etwa 9.9) ist egal.
+
+Nimm nicht Debian 13 oder AlmaLinux 10, auch wenn die Startseiten sie zuerst anbieten: Kurs und Simulator folgen 12 und 9. Bei Debian lädt **netinst** den Rest während der Installation aus dem Netz. Varianten mit „edu“ oder „mac“ im Namen brauchst du nicht.
 </Karte>
 
 ## VM 1: Debian Schritt für Schritt
