@@ -3,15 +3,23 @@
 </p>
 
 <p align="center">
-  <a href="https://zen-zer0-null.github.io/zerotohero-linux/"><img src="https://img.shields.io/badge/Zum_Kurs-starten-cba6f7?style=for-the-badge&labelColor=1a1a1a" alt="Zum Kurs"></a>
+  <a href="https://zen-zer0-null.github.io/zerotohero-linux/"><img src="https://img.shields.io/badge/Zum_Kurs-starten-a070d0?style=for-the-badge&labelColor=0e0e0e" alt="Zum Kurs"></a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Beta-LPIC--1_und_LPIC--2_komplett-a6e3a1?labelColor=2a2a2a" alt="Beta: LPIC-1 und LPIC-2 komplett">
-  <img src="https://img.shields.io/badge/geplant-LPIC--3_bis_M%C3%A4rz_2027-f9e2af?labelColor=2a2a2a" alt="Geplant: LPIC-3 bis März 2027">
-  <img src="https://img.shields.io/badge/kostenlos-ohne_Anmeldung-cba6f7?labelColor=2a2a2a" alt="Kostenlos, ohne Anmeldung">
-  <img src="https://img.shields.io/badge/Inhalte-CC_BY--SA_4.0-a0a0a0?labelColor=2a2a2a" alt="Inhalte: CC BY-SA 4.0">
-  <img src="https://img.shields.io/badge/Code-MIT-a0a0a0?labelColor=2a2a2a" alt="Code: MIT">
+  <a href="#die-drei-kampagnen"><b>Kampagnen</b></a> ·
+  <a href="#so-funktioniert-der-kurs"><b>So funktioniert der Kurs</b></a> ·
+  <a href="#was-du-brauchst"><b>Was du brauchst</b></a> ·
+  <a href="#mitmachen"><b>Mitmachen</b></a> ·
+  <a href="#lizenz"><b>Lizenz</b></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Beta-LPIC--1_und_LPIC--2_komplett-6fdcb0?labelColor=0e0e0e" alt="Beta: LPIC-1 und LPIC-2 komplett">
+  <img src="https://img.shields.io/badge/geplant-LPIC--3_bis_M%C3%A4rz_2027-e8b86b?labelColor=0e0e0e" alt="Geplant: LPIC-3 bis März 2027">
+  <img src="https://img.shields.io/badge/kostenlos-ohne_Anmeldung-a070d0?labelColor=0e0e0e" alt="Kostenlos, ohne Anmeldung">
+  <img src="https://img.shields.io/badge/Inhalte-CC_BY--SA_4.0-6a5d82?labelColor=0e0e0e" alt="Inhalte: CC BY-SA 4.0">
+  <img src="https://img.shields.io/badge/Code-MIT-6a5d82?labelColor=0e0e0e" alt="Code: MIT">
 </p>
 
 <p align="center">
@@ -38,7 +46,8 @@ Jede Prüfung hat 60 Fragen in 90 Minuten. Bestanden ist ab 500 auf einer Skala 
 > [!NOTE]
 > Für LPIC-2 gibt es im LPI-Wiki einen **Entwurf** der Version 5.0. Gültig ist weiterhin 4.5. Sobald das LPI 5.0 veröffentlicht, wird Kampagne 2 umgestellt.
 
-### Kampagne 1: LPIC-1
+<details>
+<summary><strong>Kampagne 1: LPIC-1, alle Akte im Detail</strong></summary>
 
 | Akt | Topic | Inhalt | Stand |
 | :---: | :---: | --- | :---: |
@@ -54,7 +63,10 @@ Jede Prüfung hat 60 Fragen in 90 Minuten. Bestanden ist ab 500 auf einer Skala 
 | 9 | 109 | IPv4, CIDR und Subnetting, Ports, TCP/UDP/ICMP und IPv6, dauerhafte Konfiguration mit NetworkManager und ifupdown, ip und net-tools, Fehlersuche mit ping, traceroute, tracepath, nc und ss, DNS mit host, dig und getent, Bosskampf, Probeprüfung | ✅ |
 | 10 | 110 | SUID-Audit, Konten, offene Ports mit ss, lsof, fuser und nmap, Anmeldespuren, ulimit und limits.conf, sudo und visudo, Dienste und Sockets abschalten, xinetd, TCP-Wrapper, /etc/nologin, OpenSSH mit Schlüsseln, Agent, known_hosts und Tunneln, GnuPG, Bosskampf, Generalprobe 102 | ✅ |
 
-### Kampagne 2: LPIC-2
+</details>
+
+<details>
+<summary><strong>Kampagne 2: LPIC-2, alle Akte im Detail</strong></summary>
 
 | Akt | Topic | Inhalt | Stand |
 | :---: | :---: | --- | :---: |
@@ -73,7 +85,7 @@ Jede Prüfung hat 60 Fragen in 90 Minuten. Bestanden ist ab 500 auf einer Skala 
 | 12 | 211 | Postfix mit main.cf und master.cf, postconf, mydestination, mynetworks und Relay-Regeln, SMTP-Dialog von Hand, Warteschlange mit mailq, postqueue und postsuper, Aliase, virtuelle Adressen mit postmap, Maildir, Größengrenzen, STARTTLS, Submission und Relayhost, Sieve mit fileinto, redirect, discard, vacation, sievec und sieve-test, procmail, Dovecot mit mail_location, TLS, doveconf und doveadm, IMAP-Dialog, Courier, LMTP-Übergabe mit Sieve, Bosskampf, Probeprüfung | ✅ |
 | 13 | 212 | Router mit ip_forward, MASQUERADE, SNAT, DNAT und REDIRECT, Paketfilter mit iptables und ip6tables, conntrack, LOG, iptables-save und iptables-restore, netfilter-persistent, private Adressbereiche, FTP aktiv und passiv, vsftpd mit anonymem Download, Upload und chroot, Pure-FTPd, sshd härten mit Schlüsseln, PermitRootLogin, AllowUsers und AllowGroups, SSH-Tunnel, nmap, nc, telnet, fail2ban, CERT, Bugtraq, OpenVAS, Snort, OpenVPN mit easy-rsa, Bosskampf, Generalprobe 202 | ✅ |
 
-✅ spielbar
+</details>
 
 ### Kampagne 3: LPIC-3 Security
 
@@ -115,7 +127,6 @@ Linux musst du nicht kennen. Was du mitbringen solltest, was die Prüfungen verl
 
 - Grundlagen am Computer: Ordner, Downloads, Programme installieren.
 - Kurze englische Texte lesen. Die Prüfung 303 (LPIC-3 Security) gibt es nur auf Englisch und Japanisch.
-
 - Einen Computer, der zwei virtuelle Maschinen schafft (VirtualBox, UTM auf Macs mit Apple-Chip, virt-manager oder GNOME Boxes unter Linux).
 - Eine VM mit **Debian 12** und eine mit **AlmaLinux 9** oder **Rocky Linux 9**. Mission 0.2 führt Schritt für Schritt durch die Einrichtung unter Windows, macOS (auch mit Apple-Chip) und Linux. Wer keinen passenden Rechner hat, findet dort einen Plan B in der Cloud.
 - Ab Kampagne 2: ein kleines virtuelles Netz aus drei VMs. Ab Kampagne 3: ein abgeschottetes Labornetz.
@@ -129,9 +140,6 @@ Am meisten hilft gerade:
 - [ ] **Betatests von Kampagne 1 und 2.** Missionen durchspielen und melden, wo etwas hakt.
 - [ ] **Feedback von Einsteigern.** Wo bist du hängen geblieben?
 - [ ] **Prüfungserfahrung.** Wer die Prüfung abgelegt hat: Welche Themen kamen stärker dran als gedacht? (Bitte keine Prüfungsfragen weitergeben, das verbieten die Regeln des LPI.)
-- [x] LPIC-1 komplett (Akt 0 bis 10, Generalproben 101 und 102)
-- [x] LPIC-2 Akt 0 bis 12 (Labor, Topics 200 bis 211, Generalprobe 201)
-- [x] LPIC-2 Akt 13 (Topic 212, Generalprobe 202)
 - [ ] LPIC-3 Security (geplant bis März 2027)
 - [ ] **Labor-Aufgaben testen** auf anderen Distributionen und mit anderen Virtualisierern.
 
@@ -162,7 +170,7 @@ Die Seite läuft dann unter http://localhost:4321.
 <details>
 <summary><strong>Technik</strong></summary>
 
-Statische Seite mit [Astro](https://astro.build) und MDX, ohne Server und ohne externe Dienste. Aufgebaut auf der Lern-Engine von [ZEROTOHERO](https://github.com/ZEN-ZER0-NULL/ZEROTOHERO).
+Statische Seite mit [Astro](https://astro.build) und MDX, ohne Server und ohne externe Dienste. Aufgebaut auf der Lern-Engine von ZEROTOHERO, dem Vorgänger dieses Kurses.
 
 | Pfad | Inhalt |
 | --- | --- |
@@ -200,3 +208,9 @@ Ein kleiner Container mit PocketBase liefert den Kurs aus und gleicht den Lernst
 | Inhalte (Missionen, Texte, Fragen) | [CC BY-SA 4.0](LICENSE-INHALTE.md): teilen und bearbeiten erlaubt, mit Quellenangabe und unter derselben Lizenz |
 | Code | [MIT](LICENSE) |
 | Schrift | Atkinson Hyperlegible, SIL Open Font License |
+
+---
+
+<p align="center">
+  <sub>Ein Projekt von <a href="https://github.com/ZEN-ZER0-NULL"><b>ZEN-ZER0-NULL</b></a> · Wissen sollte kein Privileg sein.</sub>
+</p>
